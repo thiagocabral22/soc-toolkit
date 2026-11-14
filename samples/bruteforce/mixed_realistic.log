@@ -1,0 +1,23 @@
+Nov 14 01:00:01 srv01 CRON[600]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)
+Nov 14 01:00:01 srv01 CRON[600]: pam_unix(cron:session): session closed for user root
+Nov 14 01:15:22 srv01 sshd[610]: Accepted publickey for deploy from 198.51.100.20 port 50001 ssh2: ED25519 SHA256:EXEMPLOexemploEXEMPLOexemploEXEMPLO0000000
+Nov 14 01:15:22 srv01 sshd[610]: pam_unix(sshd:session): session opened for user deploy(uid=1001) by (uid=0)
+Nov 14 01:15:22 srv01 systemd-logind[400]: New session 12 of user deploy.
+Nov 14 01:40:03 srv01 sshd[615]: Failed password for backup from 192.0.2.30 port 51000 ssh2
+Nov 14 01:40:11 srv01 sshd[615]: Accepted password for backup from 192.0.2.30 port 51000 ssh2
+Nov 14 02:02:10 srv01 sshd[620]: Failed password for invalid user test from 198.51.100.66 port 33001 ssh2
+Nov 14 02:02:31 srv01 sshd[621]: Failed password for invalid user oracle from 198.51.100.66 port 33002 ssh2
+Nov 14 02:02:55 srv01 sshd[622]: Failed password for invalid user postgres from 198.51.100.66 port 33003 ssh2
+Nov 14 02:03:20 srv01 sshd[623]: Failed password for ubuntu from 198.51.100.66 port 33004 ssh2
+Nov 14 02:03:44 srv01 sshd[624]: Failed password for invalid user git from 198.51.100.66 port 33005 ssh2
+Nov 14 02:04:02 srv01 sshd[625]: Failed password for invalid user ftpuser from 198.51.100.66 port 33006 ssh2
+Nov 14 02:30:00 srv01 sshd[630]: Disconnected from user deploy 198.51.100.20 port 50001
+Nov 14 03:10:01 srv01 sshd[910]: Failed password for root from 203.0.113.50 port 50122 ssh2
+Nov 14 03:10:05 srv01 sshd[910]: message repeated 2 times: [ Failed password for root from 203.0.113.50 port 50122 ssh2]
+Nov 14 03:10:30 srv01 sshd[911]: Failed password for deploy from 203.0.113.50 port 50130 ssh2
+Nov 14 03:11:02 srv01 sshd[911]: Failed password for deploy from 203.0.113.50 port 50130 ssh2
+Nov 14 03:11:40 srv01 sshd[912]: Failed password for deploy from 203.0.113.50 port 50141 ssh2
+Nov 14 03:12:44 srv01 sshd[913]: Accepted password for deploy from 203.0.113.50 port 50155 ssh2
+Nov 14 03:12:44 srv01 sshd[913]: pam_unix(sshd:session): session opened for user deploy(uid=1001) by (uid=0)
+Nov 14 03:14:02 srv01 sudo:   deploy : TTY=pts/1 ; PWD=/home/deploy ; USER=root ; COMMAND=/usr/bin/id
+Nov 14 03:20:00 srv01 sshd[930]: Received disconnect from 203.0.113.50 port 50155:11: disconnected by user

@@ -1,0 +1,25 @@
+Dec 31 23:57:01 srv01 sshd[1001]: Failed password for root from 192.0.2.10 port 40001 ssh2
+Dec 31 23:58:30 srv01 sshd[1001]: Failed password for root from 192.0.2.10 port 40001 ssh2
+Dec 31 23:59:59 srv01 sshd[1002]: Failed password for root from 192.0.2.10 port 40002 ssh2
+Jan  1 00:01:10 srv01 sshd[1003]: Failed password for root from 192.0.2.10 port 40003 ssh2
+Jan  1 00:02:20 srv01 sshd[1004]: Failed password for root from 192.0.2.10 port 40004 ssh2
+Jan  1 00:10:00 srv01 sshd[1010]: Failed password for invalid user pi from 2001:db8::5 port 50001 ssh2
+Jan  1 00:10:20 srv01 sshd[1011]: Failed password for invalid user pi from 2001:0db8:0000:0000:0000:0000:0000:0005 port 50002 ssh2
+Jan  1 00:10:40 srv01 sshd[1012]: Failed password for invalid user pi from 2001:db8:0:0::5 port 50003 ssh2
+Jan  1 00:11:00 srv01 sshd[1013]: Failed password for invalid user pi from 2001:db8::5 port 50004 ssh2
+Jan  1 00:11:20 srv01 sshd[1014]: Failed password for invalid user pi from 2001:db8::5 port 50005 ssh2
+Jan  1 00:20:00 srv01 sshd[1020]: Failed password for invalid user root from 192.0.2.1 port 22 from 203.0.113.99 port 60001 ssh2
+Jan  1 00:20:05 srv01 sshd[1020]: Failed password for invalid user root from 192.0.2.1 port 22 from 203.0.113.99 port 60001 ssh2
+Jan  1 00:20:10 srv01 sshd[1020]: Failed password for invalid user root from 192.0.2.1 port 22 from 203.0.113.99 port 60001 ssh2
+Jan  1 00:20:15 srv01 sshd[1020]: Failed password for invalid user root from 192.0.2.1 port 22 from 203.0.113.99 port 60001 ssh2
+Jan  1 00:20:20 srv01 sshd[1020]: Failed password for invalid user root from 192.0.2.1 port 22 from 203.0.113.99 port 60001 ssh2
+2027-01-01T00:30:00.123456+00:00 srv01 sshd-session[1030]: Failed password for guest from ::ffff:198.51.100.9 port 50100 ssh2
+2027-01-01T00:30:10.000000+00:00 srv01 sshd-session[1030]: Failed password for guest from 198.51.100.9 port 50100 ssh2
+2027-01-01T00:30:20.000000+00:00 srv01 sshd-session[1030]: Failed password for guest from 198.51.100.9 port 50100 ssh2
+2027-01-01T00:30:25.000000+00:00 srv01 sshd-session[1031]: Accepted password for guest from 198.51.100.9 port 50101 ssh2
+esta linha é lixo e não tem cabeçalho syslog
+Jan  1 00:40:00 srv01 sshd[1040]: Failed password for root from 999.0.2.1 port 22 ssh2
+Jan  1 00:40:05 srv01 sshd[1041]: Failed password for root from 192.0.2.
+Feb 30 00:00:00 srv01 sshd[1042]: Failed password for root from 192.0.2.10 port 40005 ssh2
+
+Jan  1 00:41:00 srv01 sshd[1043]: Failed publickey for deploy from 198.51.100.20 port 50200 ssh2: ED25519 SHA256:EXEMPLOexemploEXEMPLOexemploEXEMPLO0000000

@@ -1,0 +1,18 @@
+Nov 14 02:58:12 srv01 sshd[701]: Accepted publickey for deploy from 198.51.100.20 port 50010 ssh2: ED25519 SHA256:EXEMPLOexemploEXEMPLOexemploEXEMPLO0000000
+Nov 14 02:58:12 srv01 sshd[701]: pam_unix(sshd:session): session opened for user deploy(uid=1001) by (uid=0)
+Nov 14 03:00:01 srv01 CRON[702]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)
+Nov 14 03:01:05 srv01 sshd[710]: Invalid user admin from 203.0.113.10 port 41001
+Nov 14 03:01:07 srv01 sshd[710]: pam_unix(sshd:auth): check pass; user unknown
+Nov 14 03:01:07 srv01 sshd[710]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.10
+Nov 14 03:01:09 srv01 sshd[710]: Failed password for invalid user admin from 203.0.113.10 port 41001 ssh2
+Nov 14 03:01:31 srv01 sshd[711]: Failed password for invalid user admin from 203.0.113.10 port 41002 ssh2
+Nov 14 03:01:58 srv01 sshd[712]: Failed password for invalid user admin from 203.0.113.10 port 41003 ssh2
+Nov 14 03:02:20 srv01 sshd[713]: Failed password for invalid user admin from 203.0.113.10 port 41004 ssh2
+Nov 14 03:02:41 srv01 sshd[714]: Failed password for invalid user admin from 203.0.113.10 port 41005 ssh2
+Nov 14 03:02:44 srv01 sshd[714]: message repeated 2 times: [ Failed password for invalid user admin from 203.0.113.10 port 41005 ssh2]
+Nov 14 03:03:15 srv01 sshd[715]: Failed password for invalid user administrator from 203.0.113.10 port 41006 ssh2
+Nov 14 03:03:16 srv01 sshd[715]: Connection closed by invalid user administrator 203.0.113.10 port 41006 [preauth]
+Nov 14 03:20:40 srv01 sshd[730]: Failed password for deploy from 192.0.2.77 port 52000 ssh2
+Nov 14 03:20:52 srv01 sshd[730]: Failed password for deploy from 192.0.2.77 port 52000 ssh2
+Nov 14 03:21:03 srv01 sshd[730]: Failed password for deploy from 192.0.2.77 port 52000 ssh2
+Nov 14 03:21:04 srv01 sshd[730]: Connection closed by authenticating user deploy 192.0.2.77 port 52000 [preauth]

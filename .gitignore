@@ -1,0 +1,28 @@
+# Segredos: NUNCA versionar
+.env
+.env.*
+!.env.example
+
+# Logs e e-mails reais para testes locais ficam aqui, fora do Git
+private/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Ambientes e caches
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Editores e sistema
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

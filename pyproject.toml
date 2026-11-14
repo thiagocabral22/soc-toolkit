@@ -1,0 +1,58 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "soc-toolkit"
+version = "0.1.0"
+description = "Ferramentas defensivas para SOC: detector de força bruta em logs e analisador de e-mails de phishing."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Thiago Cabral" }]
+keywords = ["security", "soc", "blue-team", "brute-force", "phishing", "mitre-attack"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Security",
+    "Environment :: Console",
+]
+# O Windows não traz a base de fusos horários (IANA) que o zoneinfo usa;
+# o pacote tzdata a fornece. Em Linux/macOS o sistema já tem.
+dependencies = ["tzdata; sys_platform == 'win32'"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+soc-toolkit = "soc_toolkit.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --import-mode=importlib"
+pythonpath = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle (erros)
+    "W",   # pycodestyle (avisos)
+    "F",   # pyflakes
+    "I",   # ordem de imports
+    "B",   # bugbear: armadilhas comuns
+    "UP",  # sintaxe moderna do Python
+    "SIM", # simplificações
+    "PTH", # pathlib em vez de os.path
+    "RUF", # regras do próprio ruff
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["soc_toolkit"]
+known-local-folder = ["helpers"]

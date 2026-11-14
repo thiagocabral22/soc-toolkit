@@ -1,0 +1,7 @@
+# Força quebra de linha LF em todo texto versionado.
+# Os logs de exemplo precisam ser idênticos em Windows e Linux para os testes passarem.
+* text=auto eol=lf
+
+# Arquivos binários (anexos de exemplo, imagens) nunca são convertidos
+*.png binary
+*.gz binary

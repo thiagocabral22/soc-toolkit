@@ -1,0 +1,22 @@
+Received: from relay.destino.example (relay.destino.example [192.0.2.30])
+	by caixa.destino.example with ESMTP id 77AA88BB; Sat, 14 Nov 2026 07:05:00 -0300
+Received: from mail.micros0ft-365.test (unknown [203.0.113.9])
+	by relay.destino.example with ESMTP id 99CC00DD; Sat, 14 Nov 2026 11:05:00 -0300
+From: "Microsoft 365" <no-reply@micros0ft-365.test>
+To: <ana@destino.example>
+Subject: Sua senha expira hoje
+Date: Sat, 14 Nov 2026 11:04:58 -0300
+Message-ID: <senha-expira@micros0ft-365.test>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<html><body>
+<p>Sua senha do Microsoft 365 expira hoje.</p>
+<p><a href=3D"http://xn--micrsoft-qbh.test/office/login">Entrar no Office 3=
+65</a></p>
+<p><a href=3D"http://3405803777/office/senha">Manter a senha atual</a></p>
+<p><a href=3D"http://office365.example@203.0.113.9/login">https://portal.of=
+fice365.example/login</a></p>
+</body></html>
+

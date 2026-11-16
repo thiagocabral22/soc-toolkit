@@ -1,0 +1,16 @@
+Subject: =?utf-8?b?!!!quebrado?=
+Date: data que nao existe
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="sep-quebrado"
+
+--sep-quebrado
+Content-Type: text/plain; charset=x-inventado
+
+Painel de acesso: http://192.0.2.10:8081/painel
+
+--sep-quebrado
+Content-Type: application/zip; name="dados.zip"
+Content-Disposition: attachment; filename="dados.zip"
+Content-Transfer-Encoding: base64
+
+@@@@ isto nao e base64 valido @@@@

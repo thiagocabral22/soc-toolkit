@@ -1,0 +1,40 @@
+Return-Path: <bounce+8f2c1a@envios.lojaexemplo.example>
+Authentication-Results: mx.destino.example;
+	spf=pass smtp.mailfrom=envios.lojaexemplo.example;
+	dkim=pass header.d=lojaexemplo.example;
+	dmarc=pass header.from=lojaexemplo.example
+Received: from mx.destino.example (mx.destino.example [192.0.2.25])
+	by caixa.destino.example with ESMTPS id 11AA22BB
+	for <ana@destino.example>; Sat, 14 Nov 2026 08:00:04 -0300
+Received: from envios.lojaexemplo.example (envios.lojaexemplo.example [198.51.100.40])
+	by mx.destino.example with ESMTPS id 33CC44DD
+	for <ana@destino.example>; Sat, 14 Nov 2026 08:00:02 -0300
+From: "Loja Exemplo" <novidades@lojaexemplo.example>
+To: Ana <ana@destino.example>
+Subject: =?utf-8?q?Ofertas_da_semana_=F0=9F=9B=92?=
+Date: Sat, 14 Nov 2026 08:00:00 -0300
+Message-ID: <oferta-20261114@lojaexemplo.example>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="sep-legit"
+
+--sep-legit
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Ol=C3=A1! As ofertas da semana chegaram: https://www.lojaexemplo.example/of=
+ertas
+--sep-legit
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<html><body>
+<p>Ol=C3=A1! As ofertas da semana chegaram.</p>
+<p><a href=3D"https://www.lojaexemplo.example/ofertas?utm_source=3Demail">V=
+er ofertas</a></p>
+<p>Ou acesse <a href=3D"https://www.lojaexemplo.example/">www.lojaexemplo.e=
+xample</a>.</p>
+<p style=3D"font-size:small"><a href=3D"https://descadastro.envios-email.ex=
+ample/u/8f2c1a">Descadastrar</a></p>
+</body></html>
+
+--sep-legit--

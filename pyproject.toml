@@ -30,6 +30,10 @@ soc-toolkit = "soc_toolkit.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+# Listas de marcas, encurtadores e TLDs usadas pelo analisador de phishing.
+[tool.setuptools.package-data]
+"soc_toolkit.phishing.urls" = ["data/*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --import-mode=importlib"

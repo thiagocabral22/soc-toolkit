@@ -1,0 +1,27 @@
+{
+  "_comment": "Marcas mais imitadas em phishing (Brasil e global). 'domains' são os domínios oficiais (qualquer subdomínio deles também é oficial). 'keywords' são comparadas com os rótulos do domínio e com o nome de exibição do remetente. 'fuzzy': false desliga a comparação por distância de edição, para palavras comuns em português. Domínios que hospedam conteúdo de qualquer cliente (windows.net, sharepoint.com, amazonaws.com, googleusercontent.com) ficam de fora de propósito: são muito usados para hospedar phishing. Adicione marcas próprias com --brands arquivo.json no mesmo formato.",
+  "brands": [
+    {"name": "PayPal", "domains": ["paypal.com", "paypal.me", "paypalobjects.com"], "keywords": ["paypal"]},
+    {"name": "Microsoft", "domains": ["microsoft.com", "microsoftonline.com", "office.com", "office365.com", "live.com", "outlook.com", "hotmail.com", "onedrive.com"], "keywords": ["microsoft", "office365", "outlook", "onedrive", "sharepoint", "hotmail"]},
+    {"name": "Google", "domains": ["google.com", "google.com.br", "gmail.com", "youtube.com"], "keywords": ["google", "gmail"]},
+    {"name": "Apple", "domains": ["apple.com", "icloud.com"], "keywords": ["apple", "icloud"]},
+    {"name": "Amazon", "domains": ["amazon.com", "amazon.com.br"], "keywords": ["amazon"]},
+    {"name": "Netflix", "domains": ["netflix.com"], "keywords": ["netflix"]},
+    {"name": "Meta", "domains": ["facebook.com", "instagram.com", "whatsapp.com", "meta.com"], "keywords": ["facebook", "instagram", "whatsapp"]},
+    {"name": "LinkedIn", "domains": ["linkedin.com"], "keywords": ["linkedin"]},
+    {"name": "DocuSign", "domains": ["docusign.com", "docusign.net"], "keywords": ["docusign"]},
+    {"name": "Itaú", "domains": ["itau.com.br"], "keywords": ["itau"]},
+    {"name": "Bradesco", "domains": ["bradesco.com.br"], "keywords": ["bradesco"]},
+    {"name": "Santander", "domains": ["santander.com.br"], "keywords": ["santander"]},
+    {"name": "Caixa", "domains": ["caixa.gov.br"], "keywords": ["caixa"], "fuzzy": false},
+    {"name": "Banco do Brasil", "domains": ["bb.com.br"], "keywords": ["bancodobrasil"]},
+    {"name": "Nubank", "domains": ["nubank.com.br"], "keywords": ["nubank"]},
+    {"name": "Banco Inter", "domains": ["bancointer.com.br", "inter.co"], "keywords": ["bancointer"]},
+    {"name": "Mercado Livre", "domains": ["mercadolivre.com.br", "mercadopago.com.br", "mercadolibre.com"], "keywords": ["mercadolivre", "mercadopago"]},
+    {"name": "Correios", "domains": ["correios.com.br"], "keywords": ["correios"], "fuzzy": false},
+    {"name": "Gov.br", "domains": ["gov.br"], "keywords": ["govbr"]},
+    {"name": "Receita Federal", "domains": ["gov.br"], "keywords": ["receitafederal"]},
+    {"name": "Serasa", "domains": ["serasa.com.br"], "keywords": ["serasa"]},
+    {"name": "Magalu", "domains": ["magazineluiza.com.br", "magalu.com"], "keywords": ["magalu", "magazineluiza"]}
+  ]
+}

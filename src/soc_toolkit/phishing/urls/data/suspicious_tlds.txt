@@ -1,0 +1,27 @@
+# TLDs com proporção alta de abuso em relatórios públicos (Spamhaus, Interisle).
+# Um TLD não prova nada: muitos sites legítimos usam estes. Por isso o peso é baixo.
+# .zip e .mov estão aqui porque se confundem com nomes de arquivo.
+zip
+mov
+top
+xyz
+click
+link
+work
+loan
+men
+kim
+country
+cam
+rest
+buzz
+sbs
+cfd
+icu
+monster
+quest
+gq
+ml
+cf
+tk
+ga

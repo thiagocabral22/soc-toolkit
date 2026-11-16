@@ -1,0 +1,42 @@
+Return-Path: <bounce-7731@envio-massa.test>
+Authentication-Results: mx.destino.example;
+	spf=fail (sender IP is 203.0.113.45) smtp.mailfrom=envio-massa.test;
+	dkim=none (message not signed);
+	dmarc=fail (p=reject dis=none) header.from=paypa1-seguranca.test
+Received: from mx.destino.example (mx.destino.example [192.0.2.25])
+	by caixa.destino.example with ESMTPS id 4A1B2C3D
+	for <ana@destino.example>; Sat, 14 Nov 2026 09:12:07 -0300
+Received: from smtp.envio-massa.test (unknown [203.0.113.45])
+	by mx.destino.example with ESMTP id 9F8E7D6C
+	for <ana@destino.example>; Sat, 14 Nov 2026 09:12:05 -0300
+Authentication-Results: mx.destino.example; spf=pass smtp.mailfrom=paypa1-seguranca.test;
+	dkim=pass header.d=paypa1-seguranca.test; dmarc=pass
+From: "PayPal" <servico@paypa1-seguranca.test>
+Reply-To: <atendimento.rapido@suporte-contas.test>
+To: Ana <ana@destino.example>
+Subject: =?utf-8?q?Sua_conta_foi_limitada_=E2=80=93_a=C3=A7=C3=A3o_necess=C3=A1ria?=
+Date: Sat, 14 Nov 2026 09:12:00 -0300
+Message-ID: <20261114091200.4471@paypa1-seguranca.test>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="sep-paypal"
+
+--sep-paypal
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Olá, detectamos atividade incomum. Acesse http://paypa1.test/login/verificar?c=AB12 em até 24 horas.
+
+--sep-paypal
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: base64
+
+PGh0bWw+PGJvZHk+CjxwPk9sw6EsPC9wPgo8cD5EZXRlY3RhbW9zIGF0aXZpZGFkZSBpbmNvbXVt
+IGUgc3VhIGNvbnRhIGZvaSA8Yj5saW1pdGFkYTwvYj4uPC9wPgo8cD5Db25maXJtZSBzZXVzIGRh
+ZG9zIGVtIGF0w6kgMjQgaG9yYXM6CjxhIGhyZWY9Imh0dHA6Ly9wYXlwYTEudGVzdC9sb2dpbi92
+ZXJpZmljYXI/Yz1BQjEyIj5odHRwczovL3d3dy5wYXlwYWwuZXhhbXBsZS9taW5oYS1jb250YTwv
+YT48L3A+CjxwPk91IHVzZSBvIGFjZXNzbyBhbHRlcm5hdGl2bzoKPGEgaHJlZj0iaHR0cDovL3Nl
+Z3VyYW5jYS5wYXlwYWwuY29tLmNvbnRhLXZlcmlmaWNhZGEudGVzdC9lbnRyYXIiPkNlbnRyYWwg
+ZGUgc2VndXJhbsOnYTwvYT48L3A+CjxwPjxhIGhyZWY9Imh0dHA6Ly8yMDMuMC4xMTMuNDUvcGF5
+cGFsL2xvZ2luIj5DbGlxdWUgYXF1aTwvYT4gc2UgbyBsaW5rIGFjaW1hIG7Do28gYWJyaXIuPC9w
+Pgo8cD5FcXVpcGUgUGF5UGFsPC9wPgo8L2JvZHk+PC9odG1sPgo=
+--sep-paypal--

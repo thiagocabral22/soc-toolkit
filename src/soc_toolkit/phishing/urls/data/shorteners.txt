@@ -1,0 +1,22 @@
+# Encurtadores de URL: escondem o destino real do link.
+# Um domínio por linha; linhas com "#" são comentário.
+bit.ly
+bitly.com
+tinyurl.com
+t.co
+goo.gl
+ow.ly
+is.gd
+v.gd
+buff.ly
+rebrand.ly
+cutt.ly
+shorturl.at
+rb.gy
+t.ly
+tiny.cc
+bl.ink
+s.id
+shorte.st
+adf.ly
+encurtador.com.br

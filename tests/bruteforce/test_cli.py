@@ -194,3 +194,162 @@ class TestErrors:
         with pytest.raises(SystemExit) as exc_info:
             main(["bruteforce", sample("spraying.log"), flag, value])
         assert exc_info.value.code == EXIT_ERROR
+
+
+WIN_FAILED = {
+    "EventID": 4625,
+    "TimeCreated": "2026-11-14T03:10:01Z",
+    "TargetUserName": "Administrator",
+    "IpAddress": "203.0.113.77",
+    "LogonType": 10,
+}
+WIN_CSV_HEADER = '"EventID","TimeCreated","TargetUserName","IpAddress","LogonType"'
+
+
+class TestWindowsFormats:
+    @pytest.mark.parametrize(
+        ("name", "fmt", "expected"),
+        [
+            (
+                "windows_rdp_and_success.json",
+                "windows-json",
+                [
+                    ("success_after_failures", "198.51.100.23", "critical"),
+                    ("brute_force", "203.0.113.77", "high"),
+                ],
+            ),
+            (
+                "windows_spraying.csv",
+                "windows-csv",
+                [("password_spraying", "192.0.2.150", "high")],
+            ),
+            (
+                "windows_wazuh_alerts.json",
+                "windows-json",
+                [("brute_force", "2001:db8::77", "medium")],
+            ),
+        ],
+    )
+    def test_sample(
+        self,
+        capsys: pytest.CaptureFixture[str],
+        name: str,
+        fmt: str,
+        expected: list[tuple[str, str, str]],
+    ) -> None:
+        code, report = run_json(capsys, sample(name), "--format", fmt)
+        got = [(f["kind"], f["ip"], f["severity"]) for f in report["findings"]]
+        assert got == expected
+        assert code == EXIT_FINDINGS
+        assert report["format"] == fmt
+        assert report["assumed_year"] is None
+
+    def test_newest_first_sample_still_finds_success_after_failures(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        path = sample("windows_rdp_and_success.json")
+        _, report = run_json(capsys, path, "--format", "windows-json")
+        critical = report["findings"][0]
+        # "Maria.Silva" e "maria.silva" são a mesma conta: o usuário estava entre os alvos.
+        assert critical["compromised_user"] == "maria.silva"
+        assert critical["user_was_targeted"] is True
+        # Evidência em ordem cronológica: no arquivo (mais novo primeiro), as linhas decrescem.
+        assert critical["evidence_lines"] == sorted(critical["evidence_lines"], reverse=True)
+
+    def test_spraying_sample_stats(self, capsys: pytest.CaptureFixture[str]) -> None:
+        _, report = run_json(capsys, sample("windows_spraying.csv"), "--format", "windows-csv")
+        # 7 falhas pela rede, 2 logons locais (irrelevantes), 1 data em formato local (malformada)
+        assert report["stats"] == {
+            "lines": 10,
+            "events": 7,
+            "irrelevant": 2,
+            "malformed": 1,
+            "malformed_examples": [11],
+        }
+
+    def test_text_report_says_records(self, capsys: pytest.CaptureFixture[str]) -> None:
+        _, out, _ = run(capsys, sample("windows_spraying.csv"), "--format", "windows-csv")
+        assert "(formato windows-csv)" in out
+        assert "Registros: 10 |" in out
+        assert "malformados: 1" in out
+        assert "ano assumido" not in out
+
+    def test_linux_report_unchanged(self, capsys: pytest.CaptureFixture[str]) -> None:
+        _, out, _ = run(capsys, sample("spraying.log"), "--year", "2026")
+        assert "(formato linux)" in out
+        assert "Linhas: " in out
+        assert "ano assumido para linhas sem ano: 2026" in out
+
+    @pytest.mark.parametrize("encoding", ["utf-8-sig", "utf-16"])
+    def test_powershell_encodings(
+        self, capsys: pytest.CaptureFixture[str], tmp_path: Path, encoding: str
+    ) -> None:
+        # PowerShell 5.1: Export-Csv -Encoding UTF8 grava BOM; Out-File grava UTF-16.
+        rows = [WIN_CSV_HEADER]
+        rows += [
+            f'"4625","2026-11-14T03:10:0{i}Z","Administrator","203.0.113.77","10"' for i in range(5)
+        ]
+        csv_file = tmp_path / "eventos.csv"
+        csv_file.write_bytes(("\r\n".join(rows) + "\r\n").encode(encoding))
+        code, report = run_json(capsys, str(csv_file), "--format", "windows-csv")
+        assert code == EXIT_FINDINGS
+        assert report["stats"]["malformed"] == 0
+        assert report["findings"][0]["users"] == ["administrator"]
+
+    def test_gzip_json(self, capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
+        path = tmp_path / "eventos.json.gz"
+        with gzip.open(path, "wt", encoding="utf-8") as handle:
+            json.dump([WIN_FAILED] * 5, handle)
+        code, _ = run_json(capsys, str(path), "--format", "windows-json")
+        assert code == EXIT_FINDINGS
+
+    def test_stdin_json_lines(
+        self, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        text = "".join(json.dumps(WIN_FAILED) + "\n" for _ in range(5))
+        monkeypatch.setattr("sys.stdin", io.StringIO(text))
+        code, _ = run_json(capsys, "-", "--format", "windows-json")
+        assert code == EXIT_FINDINGS
+
+    def test_year_is_ignored_with_warning(self, capsys: pytest.CaptureFixture[str]) -> None:
+        code, out, err = run(
+            capsys, sample("windows_spraying.csv"), "--format", "windows-csv", "--year", "2020"
+        )
+        assert code == EXIT_FINDINGS
+        assert "--year só vale para --format linux" in err
+        assert "2026-11-14" in out
+
+    def test_wrong_schema_warns(self, capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
+        # Get-WinEvent | ConvertTo-Json "cru": tem Id e TimeCreated, mas não IpAddress.
+        raw = tmp_path / "cru.json"
+        raw.write_text(
+            json.dumps([{"Id": 4625, "TimeCreated": "/Date(1794625801123)/", "Properties": []}]),
+            encoding="utf-8",
+        )
+        code, _, err = run(capsys, str(raw), "--format", "windows-json")
+        assert code == EXIT_CLEAN
+        assert "nenhum evento 4625/4624 com IP de origem" in err
+
+    def test_auth_log_read_as_windows_json_warns(self, capsys: pytest.CaptureFixture[str]) -> None:
+        code, _, err = run(capsys, sample("spraying.log"), "--format", "windows-json")
+        assert code == EXIT_CLEAN
+        assert "docs/bruteforce.md" in err
+
+    def test_csv_without_required_columns_is_an_error(
+        self, capsys: pytest.CaptureFixture[str], tmp_path: Path
+    ) -> None:
+        bad = tmp_path / "visualizador.csv"
+        bad.write_text(
+            "Keywords,Date and Time,Source,Event ID,Task Category\n"
+            "Audit Failure,14/11/2026 03:10:01,Microsoft-Windows-Security-Auditing,4625,Logon\n",
+            encoding="utf-8",
+        )
+        code, out, err = run(capsys, str(bad), "--format", "windows-csv")
+        assert code == EXIT_ERROR
+        assert out == ""
+        assert "Visualizador de Eventos" in err
+
+    def test_unknown_format_is_rejected(self) -> None:
+        with pytest.raises(SystemExit) as exc_info:
+            main(["bruteforce", sample("spraying.log"), "--format", "evtx"])
+        assert exc_info.value.code == EXIT_ERROR

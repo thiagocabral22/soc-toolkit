@@ -1,0 +1,121 @@
+[
+    {
+        "EventID": 4634,
+        "TimeCreated": "2026-11-14T03:40:00.0000000Z",
+        "TargetUserName": "maria.silva",
+        "TargetDomainName": "EXEMPLO",
+        "LogonType": 3
+    },
+    {
+        "EventID": 4624,
+        "TimeCreated": "2026-11-14T03:32:45.5550005Z",
+        "TargetUserName": "maria.silva",
+        "TargetDomainName": "EXEMPLO",
+        "IpAddress": "198.51.100.23",
+        "LogonType": 3
+    },
+    {
+        "EventID": 4625,
+        "TimeCreated": "2026-11-14T03:32:00.5550004Z",
+        "TargetUserName": "maria.silva",
+        "TargetDomainName": "EXEMPLO",
+        "IpAddress": "198.51.100.23",
+        "LogonType": 3
+    },
+    {
+        "EventID": 4625,
+        "TimeCreated": "2026-11-14T03:31:20.5550003Z",
+        "TargetUserName": "maria.silva",
+        "TargetDomainName": "EXEMPLO",
+        "IpAddress": "198.51.100.23",
+        "LogonType": 3
+    },
+    {
+        "EventID": 4625,
+        "TimeCreated": "2026-11-14T03:30:40.5550002Z",
+        "TargetUserName": "Maria.Silva",
+        "TargetDomainName": "EXEMPLO",
+        "IpAddress": "198.51.100.23",
+        "LogonType": 3
+    },
+    {
+        "EventID": 4625,
+        "TimeCreated": "2026-11-14T03:30:00.5550001Z",
+        "TargetUserName": "maria.silva",
+        "TargetDomainName": "EXEMPLO",
+        "IpAddress": "198.51.100.23",
+        "LogonType": 3
+    },
+    {
+        "EventID": 4625,
+        "TimeCreated": "2026-11-14T03:22:31.1234572Z",
+        "TargetUserName": "Administrator",
+        "TargetDomainName": "EXEMPLO",
+        "IpAddress": "203.0.113.77",
+        "LogonType": 10
+    },
+    {
+        "EventID": 4625,
+        "TimeCreated": "2026-11-14T03:22:01.1234571Z",
+        "TargetUserName": "Administrator",
+        "TargetDomainName": "EXEMPLO",
+        "IpAddress": "203.0.113.77",
+        "LogonType": 10
+    },
+    {
+        "EventID": 4625,
+        "TimeCreated": "2026-11-14T03:21:31.1234570Z",
+        "TargetUserName": "Administrator",
+        "TargetDomainName": "EXEMPLO",
+        "IpAddress": "203.0.113.77",
+        "LogonType": 10
+    },
+    {
+        "EventID": 4625,
+        "TimeCreated": "2026-11-14T03:21:01.1234569Z",
+        "TargetUserName": "Administrator",
+        "TargetDomainName": "EXEMPLO",
+        "IpAddress": "203.0.113.77",
+        "LogonType": 10
+    },
+    {
+        "EventID": 4625,
+        "TimeCreated": "2026-11-14T03:20:31.1234568Z",
+        "TargetUserName": "Administrator",
+        "TargetDomainName": "EXEMPLO",
+        "IpAddress": "203.0.113.77",
+        "LogonType": 10
+    },
+    {
+        "EventID": 4625,
+        "TimeCreated": "2026-11-14T03:20:01.1234567Z",
+        "TargetUserName": "Administrator",
+        "TargetDomainName": "EXEMPLO",
+        "IpAddress": "203.0.113.77",
+        "LogonType": 10
+    },
+    {
+        "EventID": 4625,
+        "TimeCreated": "2026-11-14T03:02:00.1000001Z",
+        "TargetUserName": "joao.souza",
+        "TargetDomainName": "EXEMPLO",
+        "IpAddress": "127.0.0.1",
+        "LogonType": 2
+    },
+    {
+        "EventID": 4624,
+        "TimeCreated": "2026-11-14T03:00:05.4410021Z",
+        "TargetUserName": "joao.souza",
+        "TargetDomainName": "EXEMPLO",
+        "IpAddress": "192.0.2.40",
+        "LogonType": 3
+    },
+    {
+        "EventID": 4624,
+        "TimeCreated": "2026-11-14T02:55:10.0000000Z",
+        "TargetUserName": "SYSTEM",
+        "TargetDomainName": "NT AUTHORITY",
+        "IpAddress": "-",
+        "LogonType": 5
+    }
+]

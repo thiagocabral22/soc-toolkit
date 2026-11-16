@@ -8,6 +8,11 @@ from datetime import timedelta
 
 from soc_toolkit.bruteforce.detectors import BruteForceDetector, DetectionConfig
 from soc_toolkit.bruteforce.parsers.linux_auth import LinuxAuthParser
+from soc_toolkit.bruteforce.parsers.windows_security import (
+    InputFormatError,
+    WindowsFormat,
+    WindowsSecurityParser,
+)
 from soc_toolkit.bruteforce.report import render_json, render_text
 from soc_toolkit.common.files import open_text
 from soc_toolkit.common.timeutils import resolve_timezone
@@ -16,6 +21,9 @@ from soc_toolkit.common.timeutils import resolve_timezone
 EXIT_CLEAN = 0  # rodou, nenhum achado
 EXIT_FINDINGS = 1  # rodou, há achados
 EXIT_ERROR = 2  # erro de uso ou de arquivo (mesmo código que o argparse usa)
+
+# Valor de --format -> formato do parser do Windows ("linux" fica de fora).
+WINDOWS_FORMATS = {"windows-json": WindowsFormat.JSON, "windows-csv": WindowsFormat.CSV}
 
 
 def _positive_int(text: str) -> int:
@@ -33,27 +41,34 @@ def register(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "bruteforce",
         help="detecta força bruta, password spraying e sucesso após falhas em logs",
         description=(
-            "Lê um auth.log (OpenSSH) e aponta IPs com força bruta, password spraying "
-            "ou login aceito depois de várias falhas. O resultado é um indício, não um veredito."
+            "Lê um auth.log (OpenSSH) ou uma exportação de eventos 4625/4624 do Windows e "
+            "aponta IPs com força bruta, password spraying ou login aceito depois de várias "
+            "falhas. O resultado é um indício, não um veredito."
         ),
     )
-    parser.add_argument("file", help="arquivo de log (.log, .gz) ou '-' para ler da entrada padrão")
+    parser.add_argument(
+        "file",
+        help="arquivo (.log, .json, .csv, também em .gz) ou '-' para a entrada padrão",
+    )
     parser.add_argument(
         "--format",
-        choices=["linux"],
+        choices=["linux", *WINDOWS_FORMATS],
         default="linux",
-        help="formato da entrada (padrão: linux = auth.log do OpenSSH)",
+        help=(
+            "formato da entrada: linux = auth.log do OpenSSH (padrão); windows-json / "
+            "windows-csv = eventos 4625/4624 do Windows (esquema em docs/bruteforce.md)"
+        ),
     )
     parser.add_argument("--json", action="store_true", help="saída em JSON")
     parser.add_argument(
         "--tz",
         default="UTC",
-        help="fuso das linhas sem fuso, nome IANA (padrão: UTC; ex.: America/Sao_Paulo)",
+        help="fuso dos horários sem fuso, nome IANA (padrão: UTC; ex.: America/Sao_Paulo)",
     )
     parser.add_argument(
         "--year",
         type=int,
-        help="ano da primeira linha no formato syslog sem ano (padrão: ano atual)",
+        help="só --format linux: ano da primeira linha syslog sem ano (padrão: ano atual)",
     )
     defaults = DetectionConfig()
     parser.add_argument(
@@ -88,7 +103,7 @@ def register(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "-v",
         "--verbose",
         action="store_true",
-        help="lista no stderr os números das linhas malformadas",
+        help="lista no stderr as linhas malformadas (no Windows, a linha onde o registro começa)",
     )
     parser.set_defaults(func=run)
 
@@ -106,20 +121,44 @@ def run(args: argparse.Namespace) -> int:
         spray_users=args.spray_users,
         success_after=args.success_after,
     )
-    parser = LinuxAuthParser(tz=tz, year=args.year)
+    parser: LinuxAuthParser | WindowsSecurityParser
+    windows_format = WINDOWS_FORMATS.get(args.format)
+    if windows_format is None:
+        parser = LinuxAuthParser(tz=tz, year=args.year)
+        assumed_year: int | None = parser.start_year
+    else:
+        if args.year is not None:
+            print("aviso: --year só vale para --format linux; ignorado", file=sys.stderr)
+        parser = WindowsSecurityParser(windows_format, tz=tz)
+        assumed_year = None
     detector = BruteForceDetector(config)
 
+    # O módulo csv pede newline="" para tratar certo campos com quebra de linha.
+    newline = "" if windows_format is WindowsFormat.CSV else None
     try:
-        with open_text(args.file) as handle:
+        with open_text(args.file, newline=newline) as handle:
             for event in parser.parse(handle):
                 detector.feed(event)
     except OSError as exc:
         print(f"erro: não foi possível ler {args.file!r}: {exc.strerror or exc}", file=sys.stderr)
         return EXIT_ERROR
+    except InputFormatError as exc:
+        print(f"erro: {args.file!r}: {exc}", file=sys.stderr)
+        return EXIT_ERROR
 
     findings = detector.findings()
     render = render_json if args.json else render_text
-    print(render(findings, parser.stats, config, tz, args.file, parser.start_year))
+    print(render(findings, parser.stats, config, tz, args.file, assumed_year, args.format))
+
+    stats = parser.stats
+    if windows_format is not None and stats.lines and not stats.events:
+        # Registros lidos, nenhum aproveitado: quase sempre é esquema errado.
+        print(
+            "aviso: nenhum evento 4625/4624 com IP de origem foi aproveitado. Confira se a "
+            "exportação segue o esquema de docs/bruteforce.md "
+            "(EventID, TimeCreated, TargetUserName, IpAddress, LogonType)",
+            file=sys.stderr,
+        )
 
     if args.verbose and parser.stats.malformed:
         lines = ", ".join(str(n) for n in parser.stats.malformed_examples)

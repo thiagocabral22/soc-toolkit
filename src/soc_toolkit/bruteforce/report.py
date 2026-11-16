@@ -36,9 +36,13 @@ def render_text(
     config: DetectionConfig,
     tz: tzinfo,
     source: str,
-    assumed_year: int,
+    assumed_year: int | None,
+    input_format: str = "linux",
 ) -> str:
-    """Relatório em texto. Sucesso após falhas vem em destaque no topo."""
+    """Relatório em texto. Sucesso após falhas vem em destaque no topo.
+
+    ``assumed_year`` é ``None`` para formatos que trazem o ano (Windows).
+    """
     out: list[str] = []
     critical = [f for f in findings if f.kind is FindingKind.SUCCESS_AFTER_FAILURES]
 
@@ -86,15 +90,22 @@ def render_text(
         out.append("Nenhum achado com os limites atuais.")
 
     minutes = config.to_dict()["window_minutes"]
+    # No auth.log cada linha é um registro; numa exportação do Windows, não.
+    unit, malformed = ("Linhas", "malformadas")
+    if input_format != "linux":
+        unit, malformed = ("Registros", "malformados")
+    time_note = f"Horários em {timezone_name(tz)}"
+    if assumed_year is not None:
+        time_note += f"; ano assumido para linhas sem ano: {assumed_year}"
     out += [
         "",
-        f"Fonte: {source}",
-        f"Linhas: {stats.lines} | eventos de autenticação: {stats.events} | "
-        f"irrelevantes: {stats.irrelevant} | malformadas: {stats.malformed}",
+        f"Fonte: {source} (formato {input_format})",
+        f"{unit}: {stats.lines} | eventos de autenticação: {stats.events} | "
+        f"irrelevantes: {stats.irrelevant} | {malformed}: {stats.malformed}",
         f"Limites: janela {minutes} min | força bruta >= {config.threshold} falhas | "
         f"spraying >= {config.spray_users} usuários | sucesso após >= {config.success_after} "
         f"falhas",
-        f"Horários em {timezone_name(tz)}; ano assumido para linhas sem ano: {assumed_year}",
+        time_note,
         "Indício para investigação, não veredito: confirme nos logs originais.",
     ]
     return "\n".join(out)
@@ -106,13 +117,15 @@ def render_json(
     config: DetectionConfig,
     tz: tzinfo,
     source: str,
-    assumed_year: int,
+    assumed_year: int | None,
+    input_format: str = "linux",
 ) -> str:
     return to_json(
         {
             "tool": "soc-toolkit bruteforce",
             "version": __version__,
             "source": source,
+            "format": input_format,
             "timezone": timezone_name(tz),
             "assumed_year": assumed_year,
             "config": config.to_dict(),

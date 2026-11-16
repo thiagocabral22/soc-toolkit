@@ -9,6 +9,7 @@ from collections.abc import Sequence
 
 from soc_toolkit import __version__
 from soc_toolkit.bruteforce import cli as bruteforce_cli
+from soc_toolkit.phishing import cli as phishing_cli
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -19,6 +20,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     subparsers = parser.add_subparsers(dest="command", metavar="<ferramenta>", required=True)
     bruteforce_cli.register(subparsers)
+    phishing_cli.register(subparsers)
     return parser
 
 

@@ -13,8 +13,9 @@ Regras (todos os números são configuráveis em ``DetectionConfig``):
 2. **Password spraying** (alta): ``spray_users`` usuários distintos ou mais
    falhando a partir do mesmo IP dentro de uma janela.
 3. **Força bruta** (média; alta se o pico chegar a 4x o limite ou se mirar
-   ``root``): ``threshold`` falhas ou mais dentro de uma janela, sem atingir
-   o critério de spraying.
+   a conta privilegiada padrão da plataforma, ``root`` ou ``Administrator``):
+   ``threshold`` falhas ou mais dentro de uma janela, sem atingir o critério
+   de spraying.
 
 Se um IP se encaixa em 2 e em 3, ele vira spraying (classificação mais
 específica). A regra 1 é independente: um IP pode ter um achado de spraying
@@ -39,7 +40,13 @@ from soc_toolkit.common import mitre
 
 MAX_EVIDENCE = 10  # linhas de evidência guardadas por achado
 HIGH_VOLUME_FACTOR = 4  # força bruta vira ALTA com pico >= 4x o limite
-PRIVILEGED_USERS = frozenset({"root"})
+# Conta privilegiada padrão de cada plataforma, pela fonte do evento.
+# "administrator" no SSH é só mais um nome que o atacante chuta, não uma
+# conta privilegiada do Linux. O parser do Windows entrega minúsculas.
+PRIVILEGED_USERS: dict[str, frozenset[str]] = {
+    "windows-security": frozenset({"administrator", "administrador"}),
+}
+DEFAULT_PRIVILEGED_USERS = frozenset({"root"})  # sshd e demais fontes Unix
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,6 +86,7 @@ class _IpState:
     first_failure: datetime | None = None
     last_failure: datetime | None = None
     users: set[str] = field(default_factory=set)
+    privileged_users: set[str] = field(default_factory=set)
     peak_failures: int = 0
     peak_users: int = 0
     # Linhas da janela no momento em que o pico foi atingido (evidência).
@@ -136,6 +144,8 @@ class BruteForceDetector:
         state.window_users[event.user] += 1
         state.total_failures += 1
         state.users.add(event.user)
+        if event.user in PRIVILEGED_USERS.get(event.source, DEFAULT_PRIVILEGED_USERS):
+            state.privileged_users.add(event.user)
         # min/max em vez de "primeiro/último visto": continua certo mesmo se
         # o log vier fora de ordem.
         ts = event.timestamp
@@ -220,12 +230,12 @@ class BruteForceDetector:
         elif state.peak_failures >= cfg.threshold:
             kind = FindingKind.BRUTE_FORCE
             high_volume = state.peak_failures >= HIGH_VOLUME_FACTOR * cfg.threshold
-            privileged = bool(state.users & PRIVILEGED_USERS)
+            privileged = sorted(state.privileged_users)
             severity = Severity.HIGH if (high_volume or privileged) else Severity.MEDIUM
             techniques = [mitre.PASSWORD_GUESSING]
             reason = f"{state.peak_failures} falhas em até {minutes} min (limite: {cfg.threshold})"
             if privileged:
-                reason += "; alvo inclui conta privilegiada (root)"
+                reason += f"; alvo inclui conta privilegiada ({', '.join(privileged)})"
         else:
             return None
 

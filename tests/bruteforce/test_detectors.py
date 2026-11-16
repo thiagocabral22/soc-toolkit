@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
@@ -57,6 +58,18 @@ class TestBruteForce:
         findings = detect(failures(5, every=10, user="root"))
         assert findings[0].severity is Severity.HIGH
         assert "root" in findings[0].reason
+
+    def test_windows_administrator_raises_severity(self) -> None:
+        events = [replace(e, source="windows-security") for e in failures(5, user="administrator")]
+        findings = detect(events)
+        assert findings[0].severity is Severity.HIGH
+        assert "(administrator)" in findings[0].reason
+
+    def test_administrator_over_ssh_is_not_privileged(self) -> None:
+        # No Linux, "administrator" é só mais um nome chutado pelo atacante.
+        findings = detect(failures(5, every=10, user="administrator"))
+        assert findings[0].severity is Severity.MEDIUM
+        assert "privilegiada" not in findings[0].reason
 
     def test_high_volume_raises_severity(self) -> None:
         findings = detect(failures(20, every=5, user="admin"))  # 4x o limite

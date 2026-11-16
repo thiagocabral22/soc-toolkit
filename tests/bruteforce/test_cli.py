@@ -349,6 +349,19 @@ class TestWindowsFormats:
         assert out == ""
         assert "Visualizador de Eventos" in err
 
+    def test_terminal_escapes_in_usernames_are_neutralized(
+        self, capsys: pytest.CaptureFixture[str], tmp_path: Path
+    ) -> None:
+        # TargetUserName é escolhido pelo atacante: um ESC[2J limparia a tela do analista.
+        esc = chr(27)
+        events = [dict(WIN_FAILED, TargetUserName=f"adm{esc}[2J{i}") for i in range(5)]
+        events.append(dict(WIN_FAILED, EventID=4624, TargetUserName=f"adm{esc}[2J0"))
+        path = tmp_path / "eventos.json"
+        path.write_text(json.dumps(events), encoding="utf-8")
+        _, out, _ = run(capsys, str(path), "--format", "windows-json")
+        assert esc not in out
+        assert "adm<U+001B>[2j0" in out  # o parser do Windows já pôs em minúsculas
+
     def test_unknown_format_is_rejected(self) -> None:
         with pytest.raises(SystemExit) as exc_info:
             main(["bruteforce", sample("spraying.log"), "--format", "evtx"])

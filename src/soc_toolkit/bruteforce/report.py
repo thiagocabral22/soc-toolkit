@@ -9,7 +9,7 @@ from soc_toolkit import __version__
 from soc_toolkit.bruteforce.detectors import DetectionConfig
 from soc_toolkit.bruteforce.events import ParseStats
 from soc_toolkit.bruteforce.findings import Finding, FindingKind
-from soc_toolkit.common.output import render_table, to_json
+from soc_toolkit.common.output import render_table, safe_text, to_json
 from soc_toolkit.common.timeutils import timezone_name
 
 MAX_USERS_SHOWN = 4  # na tabela; o JSON sempre traz a lista completa
@@ -21,7 +21,8 @@ def _fmt_time(value: datetime, tz: tzinfo) -> str:
 
 
 def _fmt_users(users: Sequence[str]) -> str:
-    shown = [u if u else "(vazio)" for u in users[:MAX_USERS_SHOWN]]
+    # Nome de usuário vem do log, escolhido pelo atacante: nada de ANSI no terminal.
+    shown = [safe_text(u) if u else "(vazio)" for u in users[:MAX_USERS_SHOWN]]
     extra = len(users) - MAX_USERS_SHOWN
     return ", ".join(shown) + (f" +{extra}" if extra > 0 else "")
 
@@ -52,12 +53,12 @@ def render_text(
             "[!] CRÍTICO: LOGIN BEM-SUCEDIDO APÓS FALHAS. Possível conta comprometida.",
             BANNER,
             f"  IP:          {f.ip}",
-            f"  Usuário:     {f.compromised_user}"
+            f"  Usuário:     {safe_text(f.compromised_user or '')}"
             + ("  (estava entre os alvos)" if f.user_was_targeted else ""),
             f"  Login em:    {_fmt_time(f.last_seen, tz)}"
             + (f"  ({f.success_count} logins aceitos)" if f.success_count > 1 else ""),
             f"  Falhas:      {f.failure_count} desde {_fmt_time(f.first_seen, tz)}",
-            f"  Motivo:      {f.reason}",
+            f"  Motivo:      {safe_text(f.reason)}",
             f"  ATT&CK:      {' + '.join(t.id for t in f.techniques)}",
             f"  Evidência:   linhas {_fmt_lines(f.evidence_lines)}",
             "  Ação:        verificar a sessão, trocar a senha e revisar o que foi feito",
@@ -85,7 +86,7 @@ def render_text(
         ]
         out += [f"Achados ({len(findings)}):", "", render_table(headers, rows), ""]
         out.append("Motivos:")
-        out += [f"  - {f.ip} ({f.kind.label}): {f.reason}" for f in findings]
+        out += [f"  - {f.ip} ({f.kind.label}): {safe_text(f.reason)}" for f in findings]
     else:
         out.append("Nenhum achado com os limites atuais.")
 

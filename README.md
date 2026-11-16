@@ -2,7 +2,8 @@
 
 > **English summary.** Small, defensive Python tools for a home SOC, written to practice
 > *detecting, investigating and documenting*. Tool 1 (`bruteforce`) parses Linux `auth.log`
-> files as a stream and flags SSH brute force (T1110.001), password spraying (T1110.003) and,
+> files as a stream, or Windows logon events 4625/4624 exported as JSON/CSV (including Winlogbeat
+> and Wazuh alert shapes), and flags brute force (T1110.001), password spraying (T1110.003) and,
 > most importantly, a **successful login right after repeated failures** (T1110 + T1078). It
 > outputs a readable table or JSON with the reasons and the evidence line numbers behind each
 > finding. Tool 2 (phishing `.eml` analyzer) is planned. Standard library only (plus `tzdata`
@@ -18,7 +19,7 @@ com o motivo, a técnica do MITRE ATT&CK e as linhas do log que servem de evidê
 
 | Ferramenta | Status | O que faz |
 |---|---|---|
-| [`bruteforce`](docs/bruteforce.md) | ✅ `auth.log` do Linux · ⏳ eventos 4625 do Windows | força bruta, password spraying e **login aceito após falhas** |
+| [`bruteforce`](docs/bruteforce.md) | ✅ `auth.log` do Linux · ✅ eventos 4625/4624 do Windows (JSON/CSV) | força bruta, password spraying e **login aceito após falhas** |
 | `phishing` | ⏳ planejada | análise de `.eml`: cabeçalhos, SPF/DKIM/DMARC, anexos (só hash, nunca abre) e URLs |
 
 ## Início rápido
@@ -35,6 +36,7 @@ pip install -e ".[dev]"
 
 soc-toolkit bruteforce samples/bruteforce/mixed_realistic.log --year 2026
 soc-toolkit bruteforce samples/bruteforce/mixed_realistic.log --year 2026 --json
+soc-toolkit bruteforce samples/bruteforce/windows_rdp_and_success.json --format windows-json
 ```
 
 Também funciona como `python -m soc_toolkit ...`. Exemplos completos de entrada e saída,
@@ -45,15 +47,16 @@ regras, limitações e o mapeamento ATT&CK estão em [`docs/bruteforce.md`](docs
 ```
 src/soc_toolkit/
   cli.py                 ponto de entrada: soc-toolkit <ferramenta>
-  common/                tempo e fuso (timeutils), leitura de arquivos, saída, catálogo ATT&CK
+  common/                tempo e fuso, leitura de arquivos (BOM/UTF-16), IPs, saída, catálogo ATT&CK
   bruteforce/
     events.py            AuthEvent: formato comum que todo parser produz
-    parsers/linux_auth.py
+    parsers/linux_auth.py        auth.log do OpenSSH
+    parsers/windows_security.py  eventos 4625/4624 em JSON/CSV (inclui Winlogbeat e Wazuh)
     detectors.py         regras com janela deslizante por IP
     findings.py          achado, tipo e severidade
     report.py            tabela e JSON
 tests/                   pytest (inclui verificação de que só há dados fictícios)
-samples/                 logs FICTÍCIOS escritos à mão
+samples/                 logs e exportações FICTÍCIAS
 docs/                    documentação de cada ferramenta
 ```
 

@@ -8,7 +8,9 @@ Varre os arquivos de texto do projeto e falha se encontrar:
 * e-mail fora dos domínios reservados da RFC 2606 (example.com/.net/.org).
 
 Endereços inválidos (ex.: 999.0.2.1, usado de propósito como entrada
-malformada) são ignorados, porque não apontam para ninguém.
+malformada), loopback (127.0.0.1, ::1) e o não especificado (::) são
+ignorados, porque não apontam para ninguém. O parser do Windows precisa
+citá-los: é assim que o Windows grava logons locais.
 """
 
 from __future__ import annotations
@@ -53,11 +55,11 @@ def is_documentation_ip(text: str) -> bool | None:
         addr = ipaddress.ip_address(text)
     except ValueError:
         return None
-    if isinstance(addr, ipaddress.IPv6Address):
-        if addr.is_unspecified:  # "::" aparece em código (ex.: fatias [::-1])
-            return None
-        if addr.ipv4_mapped is not None:
-            addr = addr.ipv4_mapped
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        addr = addr.ipv4_mapped
+    # "::" aparece em código (ex.: fatias [::-1]); loopback é a própria máquina.
+    if addr.is_unspecified or addr.is_loopback:
+        return None
     return any(addr in net for net in DOC_NETWORKS)
 
 

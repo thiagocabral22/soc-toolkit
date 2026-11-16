@@ -29,12 +29,12 @@ Classificação de cada linha:
 
 from __future__ import annotations
 
-import ipaddress
 import re
 from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime, tzinfo
 
 from soc_toolkit.bruteforce.events import AuthEvent, Outcome, ParseStats
+from soc_toolkit.common.net import normalize_ip
 from soc_toolkit.common.timeutils import MONTHS, YearInference, parse_iso_timestamp
 
 # Cabeçalho syslog clássico: "Nov  4 07:35:01 host processo[pid]: mensagem"
@@ -75,21 +75,8 @@ _REPEATED_RE = re.compile(r"^message repeated (?P<n>\d+) times: \[ ?(?P<inner>.*
 # a linha é malformada (e não simplesmente irrelevante).
 _AUTH_PREFIXES = ("Failed password", "Failed keyboard-interactive", "Accepted ", "message repeated")
 
-
-def normalize_ip(text: str) -> str | None:
-    """Forma canônica do IP, ou ``None`` se não for um IP válido.
-
-    ``2001:0db8:0:0::1`` vira ``2001:db8::1``, e ``::ffff:203.0.113.5``
-    (IPv4 mapeado em IPv6) vira ``203.0.113.5``. Sem isso, o mesmo atacante
-    poderia aparecer como dois IPs diferentes e ficar abaixo do limite.
-    """
-    try:
-        addr = ipaddress.ip_address(text)
-    except ValueError:
-        return None
-    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
-        return str(addr.ipv4_mapped)
-    return str(addr)
+# normalize_ip continua importável daqui (os testes e quem já usava contam com isso).
+__all__ = ["LinuxAuthParser", "normalize_ip"]
 
 
 class LinuxAuthParser:

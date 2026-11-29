@@ -17,6 +17,7 @@ Restrições:
 
 from __future__ import annotations
 
+import http.client
 import json
 import urllib.error
 import urllib.request
@@ -95,6 +96,8 @@ def urllib_transport(
             return HttpResponse(response.status, response.read(MAX_RESPONSE))
     except urllib.error.HTTPError as exc:
         return HttpResponse(exc.code, exc.read(MAX_RESPONSE))
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        reason = getattr(exc, "reason", exc)
+    except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
+        # HTTPException: resposta cortada no meio ou fora do protocolo
+        # (IncompleteRead, BadStatusLine...), que não é subclasse de OSError.
+        reason = getattr(exc, "reason", None) or exc or type(exc).__name__
         raise OnlineError(f"falha de rede: {reason}") from None

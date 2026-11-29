@@ -17,7 +17,7 @@ from __future__ import annotations
 import ipaddress
 import re
 from dataclasses import dataclass, field
-from urllib.parse import SplitResult, urlsplit
+from urllib.parse import SplitResult, unquote, urlsplit
 
 # Sufixos com dois rótulos: o domínio registrável tem três (exemplo.com.br).
 MULTI_LABEL_SUFFIXES = frozenset({
@@ -32,6 +32,16 @@ MULTI_LABEL_SUFFIXES = frozenset({
 })  # fmt: skip
 
 _SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
+# Limpeza que o navegador faz antes de interpretar uma URL (padrão WHATWG).
+# Se a ferramenta não fizer igual, o atacante escreve uma URL que ela lê de
+# um jeito e o navegador de outro:
+#   * controles e espaços nas pontas, e tab/quebra de linha em qualquer
+#     posição, são descartados;
+#   * em http(s), a barra invertida vale como "/" e as barras depois de
+#     "http:" podem faltar ou sobrar ("http:/site", "http:///site").
+_EDGE_JUNK = "".join(chr(code) for code in range(0x21))
+_REMOVED = str.maketrans("", "", "\t\r\n")
+_WEB_PREFIX_RE = re.compile(r"^(https?):[/\\]*", re.IGNORECASE)
 _LABEL_RE = re.compile(r"^[a-z0-9_](?:[a-z0-9_-]*[a-z0-9_])?$")
 
 
@@ -162,7 +172,7 @@ def parse_url(raw: str) -> ParsedUrl | None:
     lixo). Esquemas como ``javascript:`` voltam com ``host`` vazio, para que
     a heurística de esquema perigoso os veja.
     """
-    text = raw.strip()
+    text = clean_url(raw)
     if not text:
         return None
     if not _SCHEME_RE.match(text):
@@ -183,7 +193,8 @@ def parse_url(raw: str) -> ParsedUrl | None:
         return None
 
     host, port, has_userinfo = split_host_port(parts.netloc)
-    host = to_ascii_host(host)
+    # O navegador decodifica "%xx" no host: "%70aypa1.test" é "paypa1.test".
+    host = to_ascii_host(unquote(host).lower())
     ip, obfuscated = _ip_of(host)
     if ip is None and not is_valid_hostname(host):
         return None
@@ -205,6 +216,26 @@ def parse_url(raw: str) -> ParsedUrl | None:
         subdomain_labels=sub,
         unicode_host=to_unicode_host(host) if ip is None else host,
     )
+
+
+def clean_url(raw: str) -> str:
+    """A URL como o navegador a enxerga, antes de qualquer análise.
+
+    Tira o lixo das pontas e os tabs/quebras de linha e, em http(s), acerta
+    barras e barras invertidas. ``http://golpe.test\\@banco.example/`` abre
+    ``golpe.test`` no navegador (a barra invertida encerra o host), mas uma
+    leitura ao pé da letra diria que o host é ``banco.example`` e que
+    ``golpe.test\\`` é só um "usuário".
+    """
+    text = raw.strip(_EDGE_JUNK).translate(_REMOVED)
+    match = _WEB_PREFIX_RE.match(text)
+    if match is None:
+        return text
+    rest = text[match.end() :]
+    # Só até o "?" ou "#": nos parâmetros a barra invertida é um caractere comum.
+    cut = min((pos for pos in (rest.find("?"), rest.find("#")) if pos >= 0), default=len(rest))
+    before_query = rest[:cut].replace("\\", "/")
+    return f"{match.group(1).lower()}://{before_query}{rest[cut:]}"
 
 
 def _ip_of(host: str) -> tuple[str | None, bool]:

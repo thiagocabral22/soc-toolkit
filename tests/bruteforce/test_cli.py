@@ -7,8 +7,9 @@ from pathlib import Path
 
 import pytest
 
+from soc_toolkit.bruteforce import cli as bruteforce_cli
 from soc_toolkit.bruteforce.cli import EXIT_CLEAN, EXIT_ERROR, EXIT_FINDINGS
-from soc_toolkit.cli import main
+from soc_toolkit.cli import DEBUG_ENV, main
 
 from helpers import BRUTEFORCE_SAMPLES
 
@@ -366,3 +367,55 @@ class TestWindowsFormats:
         with pytest.raises(SystemExit) as exc_info:
             main(["bruteforce", sample("spraying.log"), "--format", "evtx"])
         assert exc_info.value.code == EXIT_ERROR
+
+
+class TestBrokenInputNeverLooksLikeFindings:
+    """Falha é sempre código 2. O código 1 significa "há achados" e dispara alerta."""
+
+    def _gzip_log(self) -> bytes:
+        lines = "\n".join(FAILED.format(s=s % 60) for s in range(400))
+        return gzip.compress(lines.encode())
+
+    def test_truncated_gzip(self, capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
+        path = tmp_path / "auth.log.1.gz"
+        data = self._gzip_log()
+        path.write_bytes(data[: len(data) // 2])  # cópia interrompida
+        code, out, err = run(capsys, str(path), "--year", "2026")
+        assert code == EXIT_ERROR
+        assert out == ""  # nada de relatório parcial
+        assert "truncado ou corrompido" in err
+
+    def test_corrupted_gzip(self, capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
+        path = tmp_path / "auth.log.2.gz"
+        data = bytearray(self._gzip_log())
+        middle = len(data) // 2
+        data[middle : middle + 8] = b"\xff" * 8
+        path.write_bytes(bytes(data))
+        code, _, err = run(capsys, str(path), "--year", "2026")
+        assert code == EXIT_ERROR
+        assert "truncado ou corrompido" in err
+
+    def test_unexpected_exception_is_exit_code_2(
+        self, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def boom(*_args: object, **_kwargs: object) -> None:
+            raise RuntimeError("falha simulada")
+
+        # Uma exceção não tratada terminaria o Python com código 1 ("há achados").
+        monkeypatch.setattr(bruteforce_cli, "BruteForceDetector", boom)
+        monkeypatch.delenv(DEBUG_ENV, raising=False)
+        code, out, err = run(capsys, sample("bruteforce.log"))
+        assert code == EXIT_ERROR
+        assert out == ""
+        assert "erro inesperado (RuntimeError): falha simulada" in err
+
+    def test_debug_variable_shows_the_traceback(
+        self, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def boom(*_args: object, **_kwargs: object) -> None:
+            raise RuntimeError("falha simulada")
+
+        monkeypatch.setattr(bruteforce_cli, "BruteForceDetector", boom)
+        monkeypatch.setenv(DEBUG_ENV, "1")
+        with pytest.raises(RuntimeError):
+            run(capsys, sample("bruteforce.log"))

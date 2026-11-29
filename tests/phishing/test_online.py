@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client as http_client
 import json
 import urllib.error
 import urllib.request
@@ -150,21 +151,42 @@ class TestRunLookups:
         assert vt_calls == [http_url("/domains/d0.test"), http_url("/domains/d1.test")]
         assert any("3 consulta(s) não feita(s)" in note for note in result.notes)
 
-    def test_new_domain_reason_uses_email_date(self) -> None:
+    def _new_domain(self, email_date: datetime | None, now: datetime) -> list[str]:
+        """Evidências de "domínio novo" para um domínio registrado em 10/11/2026."""
         body = {"events": [{"eventAction": "registration", "eventDate": "2026-11-10T00:00:00Z"}]}
         fake = FakeTransport({"https://rdap.org/": (200, body)})
-        reference = datetime(2026, 11, 14, tzinfo=UTC)
         result = run_lookups(
             [Target("golpe.test", "domain", "link")],
-            vt_key=None, urlhaus_key=None, reference=reference, transport=fake,
+            vt_key=None, urlhaus_key=None, reference=email_date, transport=fake, now=now,
         )  # fmt: skip
-        assert [r.code for r in result.reasons] == ["online_new_domain"]
-        old = run_lookups(
-            [Target("golpe.test", "domain", "link")],
-            vt_key=None, urlhaus_key=None, reference=datetime(2027, 6, 1, tzinfo=UTC),
-            transport=fake,
-        )  # fmt: skip
-        assert old.reasons == []
+        return [r.evidence for r in result.reasons if r.code == "online_new_domain"]
+
+    def test_domain_new_today(self) -> None:
+        found = self._new_domain(None, now=datetime(2026, 11, 14, tzinfo=UTC))
+        assert len(found) == 1 and "4 dia(s) antes desta análise" in found[0]
+
+    def test_old_email_from_a_domain_that_was_new_back_then(self) -> None:
+        # Analisado meses depois: hoje o domínio já é velho, mas no dia do
+        # e-mail tinha 4 dias.
+        found = self._new_domain(
+            datetime(2026, 11, 14, tzinfo=UTC), now=datetime(2027, 6, 1, tzinfo=UTC)
+        )
+        assert len(found) == 1 and "4 dia(s) antes do e-mail" in found[0]
+
+    def test_old_domain_is_not_flagged(self) -> None:
+        later = datetime(2027, 6, 1, tzinfo=UTC)
+        assert self._new_domain(later, now=later) == []
+
+    def test_forged_future_date_header_does_not_hide_a_new_domain(self) -> None:
+        # O cabeçalho Date é escrito pelo remetente. Antes, "Date: 2030" fazia
+        # o domínio parecer velho e o alerta sumia.
+        now = datetime(2026, 11, 14, tzinfo=UTC)
+        assert len(self._new_domain(datetime(2030, 1, 1, tzinfo=UTC), now=now)) == 1
+
+    def test_forged_past_date_header_does_not_hide_a_new_domain(self) -> None:
+        # Data anterior ao registro: a idade "no e-mail" fica negativa.
+        now = datetime(2026, 11, 14, tzinfo=UTC)
+        assert len(self._new_domain(datetime(2001, 1, 1, tzinfo=UTC), now=now)) == 1
 
 
 class TestPrivacy:
@@ -230,6 +252,15 @@ class TestTransportSafety:
         monkeypatch.setattr(http._OPENER, "open", fake_open)
         response = http.urllib_transport("GET", "https://rdap.org/domain/a.test", {}, None)
         assert response.status == 404
+
+    def test_cut_response_becomes_online_error(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # IncompleteRead não é OSError: antes ele escapava e derrubava a análise.
+        def fake_open(request: urllib.request.Request, timeout: float) -> object:
+            raise http_client.IncompleteRead(b"{", 100)
+
+        monkeypatch.setattr(http._OPENER, "open", fake_open)
+        with pytest.raises(OnlineError, match="falha de rede"):
+            http.urllib_transport("GET", "https://rdap.org/domain/a.test", {}, None)
 
     def test_network_error_becomes_online_error(self, monkeypatch: pytest.MonkeyPatch) -> None:
         def fake_open(request: urllib.request.Request, timeout: float) -> object:

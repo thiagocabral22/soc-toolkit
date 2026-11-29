@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from itertools import islice
 
 import pytest
 
+from soc_toolkit.bruteforce.detectors import detect
 from soc_toolkit.bruteforce.events import AuthEvent, Outcome, ParseStats
-from soc_toolkit.bruteforce.parsers.linux_auth import LinuxAuthParser, normalize_ip
+from soc_toolkit.bruteforce.findings import FindingKind
+from soc_toolkit.bruteforce.parsers.linux_auth import MAX_REPEAT, LinuxAuthParser, normalize_ip
 from soc_toolkit.common.timeutils import resolve_timezone
 
 FAILED_ROOT = (
@@ -88,6 +90,33 @@ class TestRecognizedLines:
         assert [e.line_no for e in events] == [1, 2, 2, 2]
         assert stats.events == 4
 
+    @pytest.mark.parametrize("count", ["99999999999", "9" * 5000])
+    def test_absurd_repeat_count_is_capped_not_fatal(self, count: str) -> None:
+        # [evento] * 99999999999 esgotaria a memória, e int() de um número com
+        # 5000 dígitos levanta ValueError. Nenhum dos dois pode derrubar a análise.
+        events, stats = parse(
+            f"Nov 14 03:10:05 srv01 sshd[910]: message repeated {count} times: "
+            "[ Failed password for root from 203.0.113.50 port 50122 ssh2]",
+        )
+        assert len(events) == stats.events == MAX_REPEAT
+        assert stats.malformed == 0
+
+    def test_repeated_events_are_generated_lazily(self) -> None:
+        parser = LinuxAuthParser(year=2026)
+        line = (
+            "Nov 14 03:10:05 srv01 sshd[910]: message repeated 500 times: "
+            "[ Failed password for root from 203.0.113.50 port 50122 ssh2]"
+        )
+        assert len(list(islice(parser.parse([line]), 3))) == 3
+        assert parser.stats.events == 3  # os outros 497 nem chegaram a existir
+
+    def test_repeated_zero_times_is_malformed(self) -> None:
+        events, stats = parse(
+            "Nov 14 03:10:05 srv01 sshd[910]: message repeated 0 times: "
+            "[ Failed password for root from 203.0.113.50 port 50122 ssh2]",
+        )
+        assert events == [] and stats.malformed == 1
+
     def test_crlf_line_endings(self) -> None:
         events, stats = parse(FAILED_ROOT + "\r\n")
         assert len(events) == 1
@@ -120,6 +149,37 @@ class TestTimezoneAndYear:
     def test_default_year_is_current_year(self) -> None:
         parser = LinuxAuthParser()
         assert parser.start_year == datetime.now(UTC).year
+
+    def test_default_year_falls_back_when_the_log_would_be_in_the_future(self) -> None:
+        # Sem --year: uma linha datada daqui a 60 dias só pode ser do ano passado.
+        future = datetime.now(UTC) + timedelta(days=60)
+        line = FAILED_ROOT.replace("Nov 14", future.strftime("%b %d"))
+        parser = LinuxAuthParser()
+        events = list(parser.parse([line]))
+        assert events[0].timestamp.year == future.year - 1
+        assert parser.start_year == future.year - 1  # é o que o relatório mostra
+
+    def test_default_year_keeps_recent_lines_in_their_year(self) -> None:
+        yesterday = datetime.now(UTC) - timedelta(days=1)
+        line = FAILED_ROOT.replace("Nov 14", yesterday.strftime("%b %d"))
+        events, _ = parse(line, year=None)
+        assert events[0].timestamp.year == yesterday.year
+
+    def test_out_of_order_lines_at_month_boundary_are_still_one_attack(self) -> None:
+        # Antes, a linha atrasada de 31/10 "virava o ano", as seguintes iam
+        # parar um ano à frente e 5 falhas em 5 segundos não disparavam nada.
+        line = "{} srv01 sshd[1]: Failed password for root from 203.0.113.50 port 1 ssh2"
+        events, _ = parse(
+            line.format("Oct 31 23:59:58"),
+            line.format("Nov  1 00:00:01"),
+            line.format("Oct 31 23:59:59"),
+            line.format("Nov  1 00:00:02"),
+            line.format("Nov  1 00:00:03"),
+        )
+        assert {e.timestamp.year for e in events} == {2026}
+        findings = detect(events)
+        assert [f.kind for f in findings] == [FindingKind.BRUTE_FORCE]
+        assert findings[0].peak_window_failures == 5
 
 
 class TestIpHandling:

@@ -62,6 +62,10 @@ cliente de e-mail esconde é justamente o que importa:
   baixo vieram com a mensagem e podem ter sido escritos pelo golpista. A amostra
   [`paypal_link_falso.eml`](../samples/phishing/paypal_link_falso.eml) tem um falso, com
   `spf=pass`, que é ignorado (há um teste para isso).
+- **Só vale o `método=resultado` que abre cada bloco** entre `;`. O resto do bloco traz texto
+  escolhido pelo remetente: o endereço do envelope em `smtp.mailfrom=dkim=pass@golpe.test` não
+  pode ser lido como "DKIM passou". Comentários `( )` e textos entre aspas também são descartados
+  antes da leitura.
 - Sem `Authentication-Results`, usa o `Received-SPF`. Sem nenhum dos dois, o relatório diz que
   não dá para avaliar. E-mail exportado de um cliente costuma vir assim.
 - A **cadeia Received** é mostrada como evidência, do remetente ao destino. Só os saltos gravados
@@ -106,6 +110,14 @@ tratado como URL solta: ele é comparado com o destino.
 | **TLD com muito abuso** | 10 | `.zip`, `.top`, `.xyz`... (não prova nada sozinho) |
 | **Porta fora do padrão** | 5 | `:8081` |
 
+**A URL é lida como o navegador lê** (`urls/parse.py`, função `clean_url`). Antes de qualquer
+sinal, a ferramenta faz a mesma limpeza que o navegador: tira tab e quebra de linha do meio da
+URL (`http://pay⇥pa1.test` abre `paypa1.test`), trata a barra invertida como barra
+(`http://golpe.test\@banco.example/` abre `golpe.test`, não `banco.example`) e decodifica `%xx`
+no host (`%70aypa1.test` é `paypa1.test`). Sem isso, o atacante escreveria uma URL que a
+ferramenta lê de um jeito e o navegador de outro. Na saída, uma URL embutida em outra
+(`?para=https://golpe.test`, o redirecionador aberto) também aparece desarmada.
+
 **Como a imitação de marca é detectada** (`urls/brands.py`). Para cada rótulo do domínio (sem o
 sufixo público), a ferramenta procura três coisas:
 
@@ -143,7 +155,7 @@ hospedar phishing. Marcas próprias (a da sua empresa, por exemplo) entram com
 |---|---|---|---|
 | [VirusTotal](https://www.virustotal.com/) (API v3) | domínio, IP, SHA-256 do anexo | `VIRUSTOTAL_API_KEY` | `online_malicious` (40) com 2+ motores marcando |
 | [URLhaus](https://urlhaus.abuse.ch/) | host, SHA-256 do anexo | `URLHAUS_AUTH_KEY` | `online_listed_urlhaus` (40) |
-| [RDAP](https://rdap.org/) (sucessor do WHOIS) | data de registro do domínio | não precisa | `online_new_domain` (25) se registrado há menos de 30 dias da data do e-mail |
+| [RDAP](https://rdap.org/) (sucessor do WHOIS) | data de registro do domínio | não precisa | `online_new_domain` (25) se registrado há menos de 30 dias, hoje ou na data do e-mail |
 
 Decisões de privacidade e segurança:
 
@@ -159,6 +171,10 @@ Decisões de privacidade e segurança:
 - **Chaves** só por variável de ambiente ou por um `.env` local (veja
   [`.env.example`](../.env.example)), e nunca aparecem na saída. Sem chave, o serviço é pulado e
   o relatório diz qual variável definir.
+- **A data do e-mail só acrescenta suspeita.** O cabeçalho `Date` é escrito pelo remetente.
+  Por isso a idade do domínio é calculada duas vezes, na data da análise e na data do e-mail, e
+  basta uma dar menos de 30 dias. Uma data forjada (no futuro, ou antes do registro) não faz um
+  domínio novo parecer velho.
 - **Limite de consultas.** O plano gratuito do VirusTotal permite poucas consultas por minuto.
   Por isso cada serviço faz no máximo `--max-lookups` (padrão 4) consultas por e-mail, na ordem:
   anexos, hosts dos links, domínios do remetente.
@@ -187,7 +203,9 @@ cat email.eml | soc-toolkit phishing -
 | `--brands` | (nenhum) | JSON com marcas extras, no formato de `brands.json` |
 
 **Códigos de saída:** `0` = risco baixo, `1` = risco médio ou alto, `2` = erro (arquivo
-inexistente ou maior que 50 MB, lista de marcas inválida).
+inexistente ou maior que 50 MB, lista de marcas inválida, estrutura MIME aninhada demais).
+Qualquer falha não prevista também sai com `2`, nunca com `1`; `SOC_TOOLKIT_DEBUG=1` mostra o
+rastro completo.
 
 Para obter o `.eml`: no Gmail, "Mostrar original" e depois "Fazer download do original"; no
 Thunderbird, "Salvar como"; no Outlook na web, a opção de baixar a mensagem. O Outlook para
@@ -354,6 +372,10 @@ As outras amostras são:
   diferentes parecem o mesmo domínio.
 - **Marca colada em outra palavra não é pega.** `paypalseguro.test`, sem hífen, escapa. Procurar
   a marca como pedaço de palavra geraria falso positivo (`amazonia`, `pineapple`).
+- **Tamanho limitado.** São analisadas no máximo 2000 partes MIME por e-mail (o relatório avisa
+  quando passa disso), e um e-mail com milhares de partes uma dentro da outra é recusado com
+  erro: o leitor de e-mail do Python é recursivo e estouraria a pilha. No texto, assunto e
+  remetente são cortados em 200 caracteres; o JSON traz o valor inteiro.
 - **Lista de marcas fixa.** Marcas fora da lista não são detectadas; use `--brands`.
 - **Pesos não calibrados.** Foram escolhidos com base no quanto cada sinal costuma separar
   phishing de e-mail legítimo, mas não foram medidos sobre uma base real de e-mails.
@@ -371,8 +393,14 @@ Os testes cobrem:
 
 - cada heurística de URL, com os casos que **não** devem disparar: domínio oficial, `pineapple`,
   `amazonia`, `correio`, `baixa`;
-- cabeçalhos: o Authentication-Results forjado é ignorado, Received fora de ordem com tolerância
-  de relógio, encoded-word quebrado e cabeçalhos com lixo;
+- cabeçalhos: o Authentication-Results forjado é ignorado, resultados falsos escondidos em
+  `smtp.mailfrom`, comentários e aspas, Received fora de ordem com tolerância de relógio,
+  encoded-word quebrado e cabeçalhos com lixo;
+- URLs hostis: tab no meio do host, barra invertida, `%xx` no host, URL embutida em outra, e o
+  defang que nunca falha;
+- entrada hostil: MIME aninhado em milhares de níveis, partes demais, assunto de 200 mil
+  caracteres e resposta de rede cortada no meio;
+- data do e-mail forjada (no futuro ou antes do registro) não esconde domínio novo;
 - anexos: hash, assinatura de cada tipo, RLO e dupla extensão, e **nada gravado em disco**;
 - links: texto x destino, formulários, `javascript:`, entidades HTML, `<script>` ignorado e
   limite de links;

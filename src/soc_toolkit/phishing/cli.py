@@ -89,6 +89,10 @@ def run(args: argparse.Namespace) -> int:
             # o transporte por um falso: nenhum teste acessa a rede.
             transport=online_http.urllib_transport,
         )
-    report = analyze_email(data, args.file, ctx, online)
+    try:
+        report = analyze_email(data, args.file, ctx, online)
+    except EmailReadError as exc:
+        print(f"erro: {args.file!r}: {exc}", file=sys.stderr)
+        return EXIT_ERROR
     print(render_json(report) if args.json else render_text(report))
     return EXIT_LOW if report.assessment.level is RiskLevel.LOW else EXIT_SUSPICIOUS

@@ -29,6 +29,7 @@ from email.message import Message
 
 from soc_toolkit.common import mitre
 from soc_toolkit.common.output import safe_text
+from soc_toolkit.phishing.message import walk_parts
 from soc_toolkit.phishing.scoring import Category, Reason
 
 RTLO = chr(0x202E)
@@ -249,4 +250,4 @@ def _reasons(filename: str, declared: str, detected: str) -> list[Reason]:
 
 
 def analyze_attachments(message: Message) -> list[Attachment]:
-    return [analyze_attachment(part) for part in message.walk() if is_attachment(part)]
+    return [analyze_attachment(part) for part in walk_parts(message) if is_attachment(part)]

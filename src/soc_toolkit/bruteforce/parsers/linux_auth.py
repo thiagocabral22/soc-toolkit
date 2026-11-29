@@ -32,6 +32,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime, tzinfo
+from itertools import repeat
 
 from soc_toolkit.bruteforce.events import AuthEvent, Outcome, ParseStats
 from soc_toolkit.common.net import normalize_ip
@@ -71,9 +72,29 @@ _ACCEPTED_RE = re.compile(
 )
 _REPEATED_RE = re.compile(r"^message repeated (?P<n>\d+) times: \[ ?(?P<inner>.*?) ?\]\s*$")
 
+# Teto para o N de "message repeated N times". O rsyslog só resume linhas
+# IDÊNTICAS, e as do sshd trazem a porta de origem, que muda a cada conexão:
+# na prática N é pequeno (várias tentativas na mesma conexão). O teto existe
+# para que uma única linha, forjada ou corrompida, com N gigantesco não
+# esgote a memória. Acima dele a contagem é truncada, e qualquer detecção
+# dispara do mesmo jeito.
+MAX_REPEAT = 1000
+
 # Prefixos que indicam que a linha DEVERIA virar evento. Se a regex não casar,
 # a linha é malformada (e não simplesmente irrelevante).
 _AUTH_PREFIXES = ("Failed password", "Failed keyboard-interactive", "Accepted ", "message repeated")
+
+
+def _repeat_count(digits: str) -> int:
+    """N de "message repeated N times", limitado a ``MAX_REPEAT``.
+
+    Olha o comprimento antes de converter: ``int()`` levanta ``ValueError``
+    para textos com milhares de dígitos (proteção do próprio Python).
+    """
+    if len(digits) > len(str(MAX_REPEAT)):
+        return MAX_REPEAT
+    return min(int(digits), MAX_REPEAT)
+
 
 # normalize_ip continua importável daqui (os testes e quem já usava contam com isso).
 __all__ = ["LinuxAuthParser", "normalize_ip"]
@@ -95,10 +116,22 @@ class LinuxAuthParser:
 
     def __init__(self, tz: tzinfo = UTC, year: int | None = None) -> None:
         self.tz = tz
-        start_year = year if year is not None else datetime.now(tz).year
-        self.start_year = start_year
-        self._years = YearInference(start_year, tz)
+        now = datetime.now(tz)
+        # Sem --year, o ano é uma suposição (o atual). O ``not_after`` deixa a
+        # inferência corrigir para o ano anterior se a primeira linha cair no
+        # futuro: analisar em janeiro o log de dezembro é o caso comum.
+        self._years = YearInference(
+            year if year is not None else now.year,
+            tz,
+            not_after=None if year is not None else now,
+        )
         self.stats = ParseStats()
+
+    @property
+    def start_year(self) -> int:
+        """Ano dado à primeira linha sem ano; antes de ler qualquer linha, o ano inicial."""
+        first = self._years.first_year
+        return first if first is not None else self._years.year
 
     def parse(self, lines: Iterable[str]) -> Iterator[AuthEvent]:
         """Processa as linhas uma a uma. Nada é guardado além dos contadores."""
@@ -108,47 +141,53 @@ class LinuxAuthParser:
             if not line.strip():
                 self.stats.irrelevant += 1
                 continue
-            for event in self._parse_line(line, line_no):
+            event, count = self._parse_line(line, line_no)
+            if event is None:
+                continue
+            # repeat() não cria uma lista: os eventos repetidos saem um a um.
+            for repeated in repeat(event, count):
                 self.stats.events += 1
-                yield event
+                yield repeated
 
     # ------------------------------------------------------------------ #
 
-    def _parse_line(self, line: str, line_no: int) -> list[AuthEvent]:
+    def _parse_line(self, line: str, line_no: int) -> tuple[AuthEvent | None, int]:
+        """Retorna (evento, quantas vezes ele vale); ``(None, 0)`` se não for evento."""
+        nothing = (None, 0)
         header = self._parse_header(line)
         if header is None:
             self.stats.add_malformed(line_no)
-            return []
+            return nothing
         timestamp, proc, msg = header
         if timestamp is None:  # cabeçalho reconhecido, mas data inválida
             self.stats.add_malformed(line_no)
-            return []
+            return nothing
 
         if proc not in _SSHD_PROCESSES or not msg.startswith(_AUTH_PREFIXES):
             self.stats.irrelevant += 1
-            return []
+            return nothing
 
-        repeat = 1
+        count = 1
         if msg.startswith("message repeated"):
             match = _REPEATED_RE.match(msg)
             if match is None:
                 self.stats.add_malformed(line_no)
-                return []
+                return nothing
             inner = match["inner"]
             if not inner.startswith(_AUTH_PREFIXES):
                 # Ex.: "message repeated 2 times: [ Connection closed ...]"
                 self.stats.irrelevant += 1
-                return []
+                return nothing
             # O rsyslog grava a linha original uma vez e depois resume as
             # repetições seguintes: "repeated 3 times" = mais 3 eventos.
-            repeat = int(match["n"])
+            count = _repeat_count(match["n"])
             msg = inner
 
         event = self._parse_message(msg, timestamp, proc, line_no)
-        if event is None:
+        if event is None or count < 1:  # "repeated 0 times" não é evento
             self.stats.add_malformed(line_no)
-            return []
-        return [event] * repeat
+            return nothing
+        return event, count
 
     def _parse_header(self, line: str) -> tuple[datetime | None, str, str] | None:
         """Retorna (timestamp, processo, mensagem), ou ``None`` se não for syslog."""

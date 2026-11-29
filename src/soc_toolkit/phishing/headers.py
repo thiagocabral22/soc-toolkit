@@ -34,8 +34,11 @@ from soc_toolkit.phishing.urls.defang import defang_email, defang_host
 from soc_toolkit.phishing.urls.heuristics import UrlContext, brand_reasons
 from soc_toolkit.phishing.urls.parse import registrable_domain, to_ascii_host, to_unicode_host
 
-_EMAIL_IN_TEXT_RE = re.compile(r"[\w.+-]+@([\w-]+(?:\.[\w-]+)+)")
-_AUTH_RE = re.compile(r"\b(spf|dkim|dmarc)\s*=\s*([a-z]+)", re.IGNORECASE)
+# "(?<!...)": o endereço começa no início de uma sequência válida. Sem isso,
+# um nome de exibição enorme sem "@" custaria tempo quadrático (veja defang.py).
+_EMAIL_IN_TEXT_RE = re.compile(r"(?<![\w.+-])[\w.+-]+@([\w-]+(?:\.[\w-]+)+)")
+# "método=resultado" só vale no COMEÇO de cada bloco separado por ";".
+_AUTH_RE = re.compile(r"\s*(spf|dkim|dmarc)\s*=\s*([a-z]+)", re.IGNORECASE)
 _RECEIVED_SPF_RE = re.compile(r"^\s*(pass|fail|softfail|neutral|none|temperror|permerror)\b", re.I)
 _RECEIVED_FROM_RE = re.compile(r"\bfrom\s+([^\s;()]+)", re.IGNORECASE)
 _RECEIVED_BY_RE = re.compile(r"\bby\s+([^\s;()]+)", re.IGNORECASE)
@@ -158,11 +161,18 @@ def parse_auth_results(message: Message) -> AuthResults:
     """
     values = header_values(message, "Authentication-Results")
     if values:
-        top = values[0]
-        authserv_id = top.split(";", 1)[0].strip().split()[0] if top.strip() else ""
+        # Formato (RFC 8601): "servidor; método=resultado detalhes; método=...".
+        # Os detalhes trazem texto escolhido pelo remetente: o endereço do
+        # envelope em "smtp.mailfrom=", por exemplo, pode ser
+        # "dkim=pass@golpe.test". Por isso os comentários e as aspas saem
+        # antes, e só conta o "método=resultado" que ABRE cada bloco.
+        server, _, rest = _strip_comments_and_quotes(values[0]).partition(";")
+        authserv_id = (server.split() or [""])[0]
         results: dict[str, list[str]] = {}
-        for method, result in _AUTH_RE.findall(top):
-            results.setdefault(method.lower(), []).append(result.lower())
+        for block in rest.split(";"):
+            match = _AUTH_RE.match(block)
+            if match is not None:
+                results.setdefault(match.group(1).lower(), []).append(match.group(2).lower())
 
         def pick(method: str) -> str:
             found = results.get(method, [])
@@ -178,6 +188,36 @@ def parse_auth_results(message: Message) -> AuthResults:
         if match:
             return AuthResults(spf=match.group(1).lower(), source="Received-SPF")
     return AuthResults()
+
+
+def _strip_comments_and_quotes(text: str) -> str:
+    """Remove ``(comentários)``, mesmo aninhados, e ``"textos entre aspas"``.
+
+    Percorre o texto uma vez só, contando parênteses abertos. Uma regex que
+    casasse parênteses aninhados seria lenta num cabeçalho hostil.
+    """
+    kept: list[str] = []
+    depth = 0  # parênteses abertos
+    quoted = False
+    escaped = False
+    for char in text:
+        if escaped:  # veio depois de uma barra invertida: perde o significado especial
+            escaped = False
+            if not depth and not quoted:
+                kept.append(char)
+        elif char == "\\":
+            escaped = True
+        elif quoted:
+            quoted = char != '"'
+        elif depth:
+            depth += (char == "(") - (char == ")")
+        elif char == '"':
+            quoted = True
+        elif char == "(":
+            depth = 1
+        else:
+            kept.append(char)
+    return "".join(kept)
 
 
 def parse_received(message: Message) -> list[Hop]:

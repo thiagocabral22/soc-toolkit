@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import io
+import os
 import sys
 from collections.abc import Sequence
 
 from soc_toolkit import __version__
 from soc_toolkit.bruteforce import cli as bruteforce_cli
 from soc_toolkit.phishing import cli as phishing_cli
+
+EXIT_ERROR = 2  # o mesmo código de erro das duas ferramentas e do argparse
+DEBUG_ENV = "SOC_TOOLKIT_DEBUG"  # com valor, erros inesperados mostram o rastro
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -35,4 +40,28 @@ def main(argv: Sequence[str] | None = None) -> int:
             stream.reconfigure(encoding="utf-8", errors="replace")
 
     args = build_parser().parse_args(argv)
-    return int(args.func(args))
+    try:
+        return int(args.func(args))
+    except BrokenPipeError:
+        # Quem lia a saída fechou o pipe (ex.: "soc-toolkit ... | head").
+        _silence_stdout()
+        return EXIT_ERROR
+    except Exception as exc:
+        # Rede de segurança. Sem ela, uma falha não prevista terminaria o
+        # Python com código 1, que nas duas ferramentas significa "há achados":
+        # um script (ou o n8n) leria a falha como alerta. Erro é sempre 2.
+        if os.environ.get(DEBUG_ENV):
+            raise
+        print(
+            f"erro inesperado ({type(exc).__name__}): {exc}\n"
+            f"A análise não terminou. Defina {DEBUG_ENV}=1 para ver o rastro completo.",
+            file=sys.stderr,
+        )
+        return EXIT_ERROR
+
+
+def _silence_stdout() -> None:
+    """Aponta a saída para o "nada", para o Python não reclamar de novo ao encerrar."""
+    # suppress: a saída pode não ter descritor de arquivo (ex.: capturada num teste).
+    with contextlib.suppress(OSError, ValueError):
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())

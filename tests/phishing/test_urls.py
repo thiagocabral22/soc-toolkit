@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -19,7 +20,12 @@ from soc_toolkit.phishing.urls.brands import (
 )
 from soc_toolkit.phishing.urls.defang import defang_email, defang_text, defang_url
 from soc_toolkit.phishing.urls.heuristics import UrlContext, analyze_url
-from soc_toolkit.phishing.urls.parse import parse_ipv4_like, parse_url, registrable_domain
+from soc_toolkit.phishing.urls.parse import (
+    clean_url,
+    parse_ipv4_like,
+    parse_url,
+    registrable_domain,
+)
 
 CYRILLIC_O = chr(0x043E)
 LOJA = Brand("Loja Exemplo", ("lojaexemplo.example",), ("lojaexemplo",))
@@ -101,6 +107,25 @@ class TestParse:
         url = parse_url("http://3405803777/office")
         assert url is not None and (url.ip, url.ip_obfuscated) == ("203.0.113.1", True)
 
+    @pytest.mark.parametrize(
+        ("raw", "host", "userinfo"),
+        [
+            ("http://golpe.test\\@banco.example/", "golpe.test", False),
+            ("HTTP:\\\\golpe.test\\x", "golpe.test", False),
+            ("http://%70aypa1.test/", "paypa1.test", False),
+            ("http://pay\tpa1.test/", "paypa1.test", False),
+            ("http://banco.example%2f@golpe.test/", "golpe.test", True),
+        ],
+    )
+    def test_host_is_read_the_way_the_browser_reads_it(
+        self, raw: str, host: str, userinfo: bool
+    ) -> None:
+        url = parse_url(raw)
+        assert url is not None and (url.host, url.has_userinfo) == (host, userinfo)
+
+    def test_backslash_in_query_is_kept(self) -> None:
+        assert clean_url("http://a.test/x?q=c:\\temp") == "http://a.test/x?q=c:\\temp"
+
     def test_unicode_host_becomes_punycode(self) -> None:
         url = parse_url(f"http://micr{CYRILLIC_O}soft.test/login")
         assert url is not None
@@ -125,6 +150,37 @@ class TestDefang:
         assert defang_email("ana@destino.example") == "ana[@]destino[.]example"
         text = "veja http://golpe.test/x e fale com suporte@golpe.test"
         assert defang_text(text) == "veja hxxp://golpe[.]test/x e fale com suporte[@]golpe[.]test"
+
+    @pytest.mark.parametrize(
+        ("url", "expected"),
+        [
+            # O navegador ignora tab e quebra de linha; antes, o defang
+            # levantava ValueError e derrubava o relatório inteiro.
+            ("http://pay\tpa1.test/x", "hxxp://paypa1[.]test/x"),
+            ("http://paypa1.te\nst/login", "hxxp://paypa1[.]test/login"),
+            ("\x01 http://golpe.test", "hxxp://golpe[.]test"),
+            # Barra invertida encerra o host no navegador.
+            ("http://golpe.test\\@banco.example/x", "hxxp://golpe[.]test/@banco.example/x"),
+            ("http:/golpe.test/x", "hxxp://golpe[.]test/x"),
+            # Redirecionador aberto: a URL de destino também precisa ser desarmada.
+            (
+                "https://site.test/ir?para=https://golpe.test/a.b",
+                "hxxps://site[.]test/ir?para=hxxps://golpe[.]test/a.b",
+            ),
+        ],
+    )
+    def test_defang_hostile_urls(self, url: str, expected: str) -> None:
+        assert defang_url(url) == expected
+
+    def test_defang_never_raises(self) -> None:
+        for url in ["http://[::1", "http://[zz]/", "//golpe.test/x", "http://", "\x00" * 5]:
+            assert "golpe.test" not in defang_url(url)
+
+    def test_long_text_without_address_is_fast(self) -> None:
+        # Antes: tempo quadrático. Um assunto de 300 mil caracteres levava minutos.
+        start = time.perf_counter()
+        defang_text("a" * 300_000 + "@" + "b." * 100_000)
+        assert time.perf_counter() - start < 2
 
 
 class TestBrandMatching:

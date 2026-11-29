@@ -18,10 +18,12 @@ from soc_toolkit.phishing.urls.defang import defang_host, defang_text, defang_ur
 BANNER = "=" * 72
 MAX_LINKS_SHOWN = 15
 MAX_TEXT_SHOWN = 60
+MAX_HEADER_SHOWN = 200  # assunto, remetente...: o JSON traz o valor inteiro
 
 
 def _addr(addresses: list[Address]) -> str:
-    return ", ".join(safe_text(a.shown()) for a in addresses) or "(ausente)"
+    shown = ", ".join(safe_text(a.shown()) for a in addresses) or "(ausente)"
+    return _clip(shown, MAX_HEADER_SHOWN)
 
 
 def _size(n: int) -> str:
@@ -36,20 +38,27 @@ def _clip(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 3] + "..."
 
 
+def _header(text: str) -> str:
+    """Valor de cabeçalho para o terminal: sem caracteres de controle e com tamanho limitado."""
+    return _clip(safe_text(text), MAX_HEADER_SHOWN)
+
+
 def render_text(report: EmailReport) -> str:
     h = report.headers
     a = report.assessment
     auth = h.auth
+    # Corta antes de desarmar: o assunto é do atacante e pode ter megabytes.
+    subject = _header(defang_text(_clip(h.subject, MAX_HEADER_SHOWN)))
     out = [
         BANNER,
         f"RISCO: {a.level.label} ({a.score}/100)",
         BANNER,
         f"Arquivo:     {report.source}",
-        f"Assunto:     {safe_text(defang_text(h.subject)) or '(sem assunto)'}",
+        f"Assunto:     {subject or '(sem assunto)'}",
         f"De:          {_addr(h.from_addrs)}",
         f"Reply-To:    {_addr(h.reply_to) if h.reply_to else '(nenhum)'}",
-        f"Return-Path: {safe_text(h.return_path.shown()) if h.return_path else '(ausente)'}",
-        f"Data:        {safe_text(h.date) or '(ausente)'}",
+        f"Return-Path: {_header(h.return_path.shown()) if h.return_path else '(ausente)'}",
+        f"Data:        {_header(h.date) or '(ausente)'}",
     ]
     if auth.source:
         who = f" de {safe_text(defang_host(auth.authserv_id))}" if auth.authserv_id else ""

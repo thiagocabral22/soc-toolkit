@@ -61,7 +61,7 @@ nenhuma regra de detecção: ele só precisa produzir `AuthEvent`.
 | `Failed password for [invalid user] X from IP port N ssh2` | falha |
 | `Failed keyboard-interactive/pam for ...` | falha |
 | `Accepted password` / `Accepted publickey for X from IP ...` | sucesso |
-| `message repeated N times: [ Failed password ... ]` | **N** falhas (o rsyslog agrupa repetições) |
+| `message repeated N times: [ Failed password ... ]` | **N** falhas (o rsyslog agrupa repetições), até no máximo 1000 por linha |
 | `Invalid user X from IP` | ignorada: o `sshd` também grava o `Failed password` da mesma tentativa |
 | `pam_unix(sshd:auth): authentication failure ...` | ignorada: duplica a mesma falha |
 | `Failed publickey` | ignorada: clientes testam várias chaves por padrão (falso positivo) |
@@ -69,7 +69,18 @@ nenhuma regra de detecção: ele só precisa produzir `AuthEvent`.
 ### Cuidados técnicos (Linux)
 
 - **Ano ausente.** O syslog clássico (`Nov  4 07:35:01`) não tem ano. O ano inicial vem de
-  `--year` (padrão: ano atual) e avança quando o mês "volta" (dezembro → janeiro).
+  `--year` (padrão: ano atual). Ele só muda quando o mês salta mais de seis meses entre duas
+  linhas: dezembro → janeiro avança um ano, e uma linha de dezembro que chega atrasada depois de
+  janeiro volta para o ano anterior. Uma linha fora de ordem perto da virada do mês (31/10 depois
+  de 01/11, comum com vários processos gravando ao mesmo tempo) não mexe no ano.
+- **Log do ano passado.** Sem `--year`, se a primeira linha cair no futuro, o log é do ano
+  anterior. É o caso de analisar em janeiro o log de dezembro. Com `--year`, o ano informado
+  vale sempre.
+- **`message repeated N times`.** O N é limitado a 1000 por linha. O rsyslog só agrupa linhas
+  idênticas, e as do `sshd` trazem a porta de origem, então na prática N é pequeno. O limite
+  existe para que uma linha forjada com N gigantesco não esgote a memória.
+- **Arquivo `.gz` truncado ou corrompido** é erro (código `2`), não relatório parcial: uma
+  análise de meio arquivo pareceria completa.
 - **Fuso horário.** Linhas sem fuso são interpretadas em **UTC** por padrão, ou no fuso de
   `--tz America/Sao_Paulo`. Linhas ISO 8601 (padrão do rsyslog no Ubuntu 24.04+) usam o fuso
   que já trazem. O fuso usado aparece no fim do relatório.
@@ -253,8 +264,10 @@ soc-toolkit bruteforce alerts.json --format windows-json --json
 | `-v` | (desligado) | lista no stderr as linhas malformadas (no Windows, onde o registro começa) |
 
 **Códigos de saída**, úteis em scripts e automação: `0` = nenhum achado, `1` = há achados,
-`2` = erro (arquivo inexistente, opção inválida, fuso desconhecido, CSV do Windows sem as
-colunas obrigatórias).
+`2` = erro (arquivo inexistente, `.gz` truncado, opção inválida, fuso desconhecido, CSV do
+Windows sem as colunas obrigatórias). Qualquer falha não prevista também sai com `2`, nunca com
+`1`: sem isso, um script leria um travamento como "há achados" e dispararia um alerta falso.
+Para ver o rastro completo de uma falha dessas, defina `SOC_TOOLKIT_DEBUG=1`.
 
 ## Exemplo de entrada e saída
 
@@ -375,7 +388,8 @@ de um vazamento ou foi chutada.
 - **O IP é o do último salto.** Atacantes usam VPN, proxy e Tor. O IP do log não identifica
   uma pessoa.
 - **Ordem cronológica (Linux).** O `auth.log` precisa estar em ordem. Se o tempo voltar mais que
-  uma janela, a janela do IP recomeça. A inferência de ano pode errar em arquivos antigos sem
+  uma janela, a janela do IP recomeça. A inferência de ano supõe que linhas vizinhas estão a
+  menos de seis meses uma da outra; em arquivos antigos ou concatenados fora de ordem, use
   `--year`. As exportações do Windows são ordenadas pelo próprio parser.
 - **Não é tempo real e não bloqueia nada.** A ferramenta analisa um arquivo já gravado. Ela não
   acompanha o log ao vivo (`tail -f`) e não é um IPS como o fail2ban.
@@ -403,7 +417,10 @@ Os testes cobrem:
 - o parser do Windows: cada formato de JSON e CSV, Winlogbeat e Wazuh, ordenação de exportação
   invertida, `/Date(ms)/`, BOM e UTF-16, datas ambíguas, registros truncados e EventIDs com
   caracteres Unicode que derrubariam um `int()` ingênuo;
-- tempo: virada de ano, 29 de fevereiro e fuso;
+- tempo: virada de ano, linha atrasada na virada do mês, log do ano anterior, 29 de fevereiro e
+  fuso;
+- entrada quebrada: `message repeated` com N absurdo, `.gz` truncado ou corrompido, e falha não
+  prevista saindo com código `2`;
 - a CLI de ponta a ponta com cada arquivo de `samples/`;
 - uma varredura do repositório que **falha se encontrar IP ou e-mail que não seja fictício**.
 

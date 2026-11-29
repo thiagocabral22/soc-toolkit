@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import gzip
 import sys
+import zlib
 from datetime import timedelta
 
 from soc_toolkit.bruteforce.detectors import BruteForceDetector, DetectionConfig
@@ -125,12 +127,10 @@ def run(args: argparse.Namespace) -> int:
     windows_format = WINDOWS_FORMATS.get(args.format)
     if windows_format is None:
         parser = LinuxAuthParser(tz=tz, year=args.year)
-        assumed_year: int | None = parser.start_year
     else:
         if args.year is not None:
             print("aviso: --year só vale para --format linux; ignorado", file=sys.stderr)
         parser = WindowsSecurityParser(windows_format, tz=tz)
-        assumed_year = None
     detector = BruteForceDetector(config)
 
     # O módulo csv pede newline="" para tratar certo campos com quebra de linha.
@@ -139,6 +139,14 @@ def run(args: argparse.Namespace) -> int:
         with open_text(args.file, newline=newline) as handle:
             for event in parser.parse(handle):
                 detector.feed(event)
+    except (EOFError, zlib.error, gzip.BadGzipFile):
+        # Vem antes de OSError porque BadGzipFile é um tipo de OSError. O gzip
+        # só percebe o problema no meio da leitura: arquivo copiado pela metade
+        # (EOFError), bytes corrompidos (zlib.error, ou BadGzipFile quando o
+        # CRC no fim não confere) ou um ".gz" que não é gzip. Um resultado
+        # parcial pareceria uma análise completa, então é erro.
+        print(f"erro: {args.file!r} está truncado ou corrompido (gzip)", file=sys.stderr)
+        return EXIT_ERROR
     except OSError as exc:
         print(f"erro: não foi possível ler {args.file!r}: {exc.strerror or exc}", file=sys.stderr)
         return EXIT_ERROR
@@ -147,6 +155,8 @@ def run(args: argparse.Namespace) -> int:
         return EXIT_ERROR
 
     findings = detector.findings()
+    # Só depois da leitura: sem --year, o ano pode ser corrigido na 1ª linha.
+    assumed_year = parser.start_year if isinstance(parser, LinuxAuthParser) else None
     render = render_json if args.json else render_text
     print(render(findings, parser.stats, config, tz, args.file, assumed_year, args.format))
 

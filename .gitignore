@@ -26,3 +26,6 @@ htmlcov/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Arquivos auxiliares gerados localmente (scripts do assistente etc.)
+Claude outputs/

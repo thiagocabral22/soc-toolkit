@@ -108,6 +108,35 @@ class TestAuthenticationResults:
         )
         assert analyze(raw) == ["spf_softfail", "dkim_fail", "dmarc_fail"]
 
+    def test_attacker_text_inside_a_property_is_not_a_result(self) -> None:
+        # O endereço do envelope é escolhido pelo remetente. Antes, o
+        # "dkim=pass" dentro de smtp.mailfrom era lido como resultado e
+        # anulava o dkim=fail verdadeiro.
+        raw = raw_email(
+            "Authentication-Results: mx.destino.example;"
+            " spf=fail smtp.mailfrom=dkim=pass@golpe.test;"
+            " dkim=fail header.d=golpe.test; dmarc=fail\nFrom: a@golpe.test"
+        )
+        auth = parse_auth_results(parse_message(raw))
+        assert (auth.spf, auth.dkim, auth.dmarc) == ("fail", "fail", "fail")
+
+    def test_results_inside_comments_and_quotes_are_ignored(self) -> None:
+        raw = raw_email(
+            "Authentication-Results: mx.destino.example;"
+            ' spf=fail smtp.mailfrom="x; dkim=pass; dmarc=pass"@golpe.test;'
+            " dkim=fail (assinatura (dmarc=pass) inválida; dkim=pass)\nFrom: a@golpe.test"
+        )
+        auth = parse_auth_results(parse_message(raw))
+        assert (auth.spf, auth.dkim, auth.dmarc) == ("fail", "fail", "")
+
+    def test_folded_header_and_spacing(self) -> None:
+        raw = raw_email(
+            "Authentication-Results: mx.destino.example;\n\tSPF = Pass ;\n\tdkim= neutral\n"
+            "From: a@b.test"
+        )
+        auth = parse_auth_results(parse_message(raw))
+        assert (auth.spf, auth.dkim) == ("pass", "neutral")
+
     def test_no_authentication_header_gives_no_reason(self) -> None:
         analysis = analyze_headers(parse_message(build_email()), CTX)
         assert analysis.auth.source == ""

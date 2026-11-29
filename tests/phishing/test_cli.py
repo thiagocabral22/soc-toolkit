@@ -160,6 +160,46 @@ class TestInputs:
         assert code == EXIT_ERROR
         assert "passa de" in err
 
+    def test_deeply_nested_mime_is_an_error_not_a_crash(
+        self, capsys: pytest.CaptureFixture[str], tmp_path: Path
+    ) -> None:
+        # Milhares de partes uma dentro da outra estouram a recursão do parser
+        # da biblioteca padrão. Antes: RecursionError e código de saída 1.
+        layers = b"".join(
+            b"Content-Type: multipart/mixed; boundary=b%d\r\n\r\n--b%d\r\n" % (i, i)
+            for i in range(3000)
+        )
+        path = tmp_path / "aninhado.eml"
+        path.write_bytes(b"From: a@b.test\r\n" + layers + b"Content-Type: text/plain\r\n\r\nx")
+        code, out, err = run(capsys, str(path))
+        assert (code, out) == (EXIT_ERROR, "")
+        assert "aninhamento excessivo" in err
+
+    def test_too_many_parts_are_capped_and_reported(
+        self, capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(message_module, "MAX_PARTS", 5)
+        parts = b"".join(
+            b"--B\r\nContent-Type: text/plain\r\n\r\nhttp://site%d.test/\r\n" % i for i in range(10)
+        )
+        path = tmp_path / "partes.eml"
+        path.write_bytes(
+            b"From: a@b.test\r\nContent-Type: multipart/mixed; boundary=B\r\n\r\n"
+            + parts
+            + b"--B--\r\n"
+        )
+        _, report = run_json(capsys, str(path))
+        assert any("mais de 5 partes MIME" in p for p in report["problems"])
+
+    def test_huge_subject_is_clipped_in_text_output(
+        self, capsys: pytest.CaptureFixture[str], tmp_path: Path
+    ) -> None:
+        path = tmp_path / "assunto.eml"
+        path.write_bytes(b"From: a@b.test\r\nSubject: " + b"a" * 200_000 + b"\r\n\r\nx")
+        _, out, _ = run(capsys, str(path))
+        subject_line = next(line for line in out.splitlines() if line.startswith("Assunto:"))
+        assert len(subject_line) < 250 and subject_line.endswith("...")
+
     def test_extra_brands(self, capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
         brands = tmp_path / "marcas.json"
         brands.write_text(

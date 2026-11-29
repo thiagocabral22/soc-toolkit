@@ -19,7 +19,7 @@ from html.parser import HTMLParser
 
 from soc_toolkit.common import mitre
 from soc_toolkit.common.output import safe_text
-from soc_toolkit.phishing.message import text_of
+from soc_toolkit.phishing.message import text_of, walk_parts
 from soc_toolkit.phishing.scoring import Category, Reason
 from soc_toolkit.phishing.urls.defang import defang_url
 from soc_toolkit.phishing.urls.heuristics import UrlContext, analyze_url
@@ -120,7 +120,7 @@ def collect_links(message: Message) -> tuple[list[tuple[str, str, str]], list[st
     """Todos os (url, texto, origem) do corpo, e problemas de leitura encontrados."""
     found: list[tuple[str, str, str]] = []
     problems: list[str] = []
-    for part in message.walk():
+    for part in walk_parts(message):
         if part.is_multipart() or part.get_content_maintype() != "text":
             continue
         if (part.get_content_disposition() or "") == "attachment":

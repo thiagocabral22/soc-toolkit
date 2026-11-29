@@ -19,7 +19,7 @@ from email.utils import parsedate_to_datetime
 from soc_toolkit.phishing.attachments import Attachment, analyze_attachments
 from soc_toolkit.phishing.headers import HeaderAnalysis, analyze_headers
 from soc_toolkit.phishing.links import Link, analyze_links
-from soc_toolkit.phishing.message import defects, parse_message
+from soc_toolkit.phishing.message import defects, parse_message, too_many_parts
 from soc_toolkit.phishing.online.http import Transport, urllib_transport
 from soc_toolkit.phishing.online.lookups import (
     DEFAULT_MAX_LOOKUPS,
@@ -88,6 +88,9 @@ def analyze_email(
     headers = analyze_headers(message, ctx)
     attachments = analyze_attachments(message)
     links, problems = analyze_links(message, ctx)
+    limit = too_many_parts(message)
+    if limit is not None:
+        problems.append(f"mais de {limit} partes MIME: as excedentes não foram analisadas")
 
     reasons: list[Reason] = [*headers.reasons]
     for item in attachments:

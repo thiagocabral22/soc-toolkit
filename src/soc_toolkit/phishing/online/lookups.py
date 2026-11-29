@@ -53,7 +53,36 @@ def _shown(target: Target) -> str:
     return target.value if target.kind == "file" else defang_host(target.value)
 
 
-def _reasons_for(lookup: Lookup, target: Target, reference: datetime) -> list[Reason]:
+def _new_domain_note(
+    registered: datetime, email_date: datetime | None, now: datetime
+) -> str | None:
+    """Texto da evidência se o domínio é "novo"; ``None`` se não é.
+
+    Duas contas, e basta uma dar menos de ``NEW_DOMAIN_DAYS``:
+
+    * idade **hoje** (momento da análise): não depende de nada do e-mail;
+    * idade **na data do e-mail**: serve para analisar um e-mail antigo,
+      quando o domínio já "envelheceu".
+
+    A data do e-mail (cabeçalho ``Date``) é escrita pelo remetente. Por isso
+    ela só pode *acrescentar* suspeita, nunca tirar: uma data no futuro é
+    ignorada, e uma data anterior ao registro do domínio não esconde que ele
+    é novo hoje.
+    """
+    limit = timedelta(days=NEW_DOMAIN_DAYS)
+    age_now = now - registered
+    if timedelta(days=-1) <= age_now < limit:  # -1 dia: tolera relógio adiantado
+        return f"{max(age_now.days, 0)} dia(s) antes desta análise"
+    if email_date is not None and email_date <= now:
+        age_then = email_date - registered
+        if timedelta(0) <= age_then < limit:
+            return f"{age_then.days} dia(s) antes do e-mail"
+    return None
+
+
+def _reasons_for(
+    lookup: Lookup, target: Target, email_date: datetime | None, now: datetime
+) -> list[Reason]:
     where = f"{target.origin} {_shown(target)}"
     if lookup.status is LookupStatus.MALICIOUS:
         return [
@@ -75,14 +104,14 @@ def _reasons_for(lookup: Lookup, target: Target, reference: datetime) -> list[Re
         ]
     registered = lookup.data.get("registered") if lookup.provider == Rdap.name else None
     if isinstance(registered, str):
-        age = reference - datetime.fromisoformat(registered)
-        if timedelta(0) <= age < timedelta(days=NEW_DOMAIN_DAYS):
+        note = _new_domain_note(datetime.fromisoformat(registered), email_date, now)
+        if note is not None:
             return [
                 Reason(
                     "online_new_domain",
                     Category.ONLINE,
                     f"domínio registrado há menos de {NEW_DOMAIN_DAYS} dias",
-                    f"{where}: {lookup.detail} ({age.days} dia(s) antes do e-mail)",
+                    f"{where}: {lookup.detail} ({note})",
                 )
             ]
     return []
@@ -96,14 +125,16 @@ def run_lookups(
     reference: datetime | None = None,
     max_lookups: int = DEFAULT_MAX_LOOKUPS,
     transport: Transport = urllib_transport,
+    now: datetime | None = None,
 ) -> OnlineResult:
     """Consulta cada alvo nos serviços disponíveis, respeitando o limite.
 
-    ``reference`` é a data do e-mail (para a idade do domínio); sem ela, usa
-    o momento da análise.
+    ``reference`` é a data do e-mail e ``now`` o momento da análise (os
+    testes fixam um valor). As duas entram na idade do domínio: veja
+    :func:`_new_domain_note`.
     """
     result = OnlineResult()
-    reference = reference or datetime.now(UTC)
+    now = now or datetime.now(UTC)
     # Mesmo domínio vindo do link e do remetente: uma consulta só (vale a 1ª origem).
     unique: list[Target] = []
     seen: set[tuple[str, str]] = set()
@@ -136,7 +167,7 @@ def run_lookups(
             used += 1
             lookup = provider.lookup(target.value, target.kind)
             result.lookups.append(lookup)
-            result.reasons += _reasons_for(lookup, target, reference)
+            result.reasons += _reasons_for(lookup, target, reference, now)
         if skipped:
             result.notes.append(
                 f"{provider.name}: {skipped} consulta(s) não feita(s) "

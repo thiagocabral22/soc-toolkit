@@ -13,6 +13,7 @@ O e-mail é escrito pelo atacante, então tudo aqui assume entrada hostil:
 from __future__ import annotations
 
 import sys
+from collections.abc import Iterator
 from email import policy
 from email.header import decode_header, make_header
 from email.message import EmailMessage, Message
@@ -20,6 +21,7 @@ from email.parser import BytesParser
 from pathlib import Path
 
 MAX_BYTES = 50 * 1024 * 1024  # 50 MB: bem acima do limite comum de anexo (25 MB)
+MAX_PARTS = 2000  # partes MIME analisadas; um e-mail normal tem poucas dezenas
 REPLACEMENT_CHAR = chr(0xFFFD)
 
 
@@ -43,10 +45,44 @@ def read_bytes(path: str) -> bytes:
 
 
 def parse_message(data: bytes) -> EmailMessage:
-    message = BytesParser(policy=policy.default).parsebytes(data)
+    try:
+        message = BytesParser(policy=policy.default).parsebytes(data)
+    except RecursionError as exc:
+        # O parser da biblioteca padrão é recursivo: centenas de partes MIME
+        # uma dentro da outra estouram a pilha. Nenhum e-mail legítimo é assim.
+        raise EmailReadError(
+            "estrutura MIME com aninhamento excessivo (e-mail montado para derrubar o leitor?)"
+        ) from exc
     if not isinstance(message, EmailMessage):  # policy.default sempre gera EmailMessage
         raise TypeError("parser de e-mail devolveu um tipo inesperado")
     return message
+
+
+def walk_parts(message: Message, limit: int | None = None) -> Iterator[Message]:
+    """Todas as partes do e-mail, na mesma ordem de ``Message.walk()``.
+
+    Duas diferenças, por causa de entrada hostil: usa uma pilha em vez de
+    recursão (partes muito aninhadas não estouram a pilha do Python) e para
+    em ``limit`` partes (padrão: ``MAX_PARTS``).
+    """
+    if limit is None:
+        limit = MAX_PARTS  # lido na hora da chamada, para os testes poderem trocar
+    stack = [message]
+    seen = 0
+    while stack and seen < limit:
+        part = stack.pop()
+        seen += 1
+        yield part
+        if part.is_multipart():
+            children = part.get_payload()
+            if isinstance(children, list):
+                stack.extend(reversed(children))  # o primeiro filho sai primeiro
+
+
+def too_many_parts(message: Message) -> int | None:
+    """``MAX_PARTS`` se o e-mail passa desse número de partes; senão ``None``."""
+    limit = MAX_PARTS
+    return limit if sum(1 for _ in walk_parts(message, limit + 1)) > limit else None
 
 
 def header_values(message: Message, name: str) -> list[str]:
@@ -86,7 +122,7 @@ def _decode_raw(value: object) -> str:
 def defects(message: Message) -> list[str]:
     """Defeitos de MIME encontrados pelo parser, em todas as partes."""
     found: list[str] = []
-    for part in message.walk():
+    for part in walk_parts(message):
         for defect in getattr(part, "defects", []):
             name = type(defect).__name__
             if name not in found:

@@ -16,7 +16,7 @@ justamente o que os detectores mais fazem.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, tzinfo
+from datetime import UTC, datetime, timedelta, tzinfo
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 MONTHS: dict[str, int] = {
@@ -45,23 +45,44 @@ def timezone_name(tz: tzinfo) -> str:
     return getattr(tz, "key", None) or str(tz)
 
 
+# Uma queda (ou um salto) de mês maior que isto só pode ser virada de ano.
+_YEAR_WRAP_MONTHS = 6
+# Folga para "data no futuro": relógios adiantados e fusos diferentes.
+_FUTURE_TOLERANCE = timedelta(days=1)
+
+
 class YearInference:
     """Atribui o ano a timestamps syslog, que não o trazem.
 
-    Parte de ``start_year`` e assume que as linhas chegam em ordem cronológica.
-    Se o mês "voltar" (ex.: ``Dec`` seguido de ``Jan``), houve virada de ano e
-    o ano avança. É uma heurística: um log fora de ordem pode enganá-la, e por
-    isso a ferramenta aceita ``--year`` para fixar o ano inicial.
+    Parte de ``start_year`` e compara o mês de cada linha com o da anterior:
+
+    * o mês **cai muito** (``Dec`` seguido de ``Jan``): virou o ano, soma 1;
+    * o mês **sobe muito** (``Jan`` seguido de ``Dec``): é uma linha atrasada
+      do ano anterior, subtrai 1;
+    * diferença pequena (``Nov`` seguido de ``Oct``): é só uma linha fora de
+      ordem, o ano não muda. Vários processos gravam no mesmo log, e perto da
+      meia-noite do último dia do mês uma linha pode chegar depois de outra
+      mais nova. Se isso contasse como virada de ano, todas as linhas
+      seguintes ficariam um ano à frente e a janela de detecção se partiria.
+
+    É uma heurística: ela supõe que linhas vizinhas estão a menos de seis
+    meses uma da outra. Por isso a ferramenta aceita ``--year``.
+
+    ``not_after`` (opcional) é usado quando o ano inicial foi *suposto* (o
+    ano atual): se a primeira linha cair depois desse instante, o log é do
+    ano anterior. É o caso de analisar em janeiro o log de dezembro.
 
     Não usamos ``datetime.strptime("Feb 29 ...")`` sem ano: o Python assume
     1900 (que não é bissexto) e falha. O Python 3.13 inclusive passou a avisar
     contra esse uso. Aqui o ``datetime`` é montado já com o ano correto.
     """
 
-    def __init__(self, start_year: int, tz: tzinfo) -> None:
+    def __init__(self, start_year: int, tz: tzinfo, not_after: datetime | None = None) -> None:
         self.year = start_year
         self.tz = tz
+        self._not_after = not_after
         self._last_month: int | None = None
+        self.first_year: int | None = None  # ano dado à primeira linha válida
 
     def build(self, month: int, day: int, hour: int, minute: int, second: int) -> datetime:
         """Monta o datetime e atualiza o estado da virada de ano.
@@ -70,13 +91,25 @@ class YearInference:
         bissexto, 31/04), que o parser trata como linha malformada.
         """
         year = self.year
-        if self._last_month is not None and month < self._last_month:
-            year += 1
+        if self._last_month is not None:
+            if self._last_month - month > _YEAR_WRAP_MONTHS:
+                year += 1
+            elif month - self._last_month > _YEAR_WRAP_MONTHS:
+                year -= 1
         result = datetime(year, month, day, hour, minute, second, tzinfo=self.tz)
+        if (
+            self._last_month is None
+            and self._not_after is not None
+            and result > self._not_after + _FUTURE_TOLERANCE
+        ):
+            year -= 1
+            result = datetime(year, month, day, hour, minute, second, tzinfo=self.tz)
         # Só grava o estado depois de validar: uma linha com data impossível
         # (descartada como malformada) não pode mexer no ano das seguintes.
         self.year = year
         self._last_month = month
+        if self.first_year is None:
+            self.first_year = year
         return result
 
 
